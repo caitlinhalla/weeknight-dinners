@@ -5,4 +5,8 @@ window.APP = {
   clientId: "",      // ClientId output
   redirectUri: "https://caitlinhalla.github.io/weeknight-dinners/",
   priceLabel: "$5/month",
+  trialDays: 14,     // keep in step with the backend's TrialDays
+  instacart: false,  // true once the Instacart API key is in Parameter Store
+  amazonDomain: "amazon.ca",
+  amazonTag: "",     // optional Amazon Associates tag, e.g. "weeknightdin-20"
 };

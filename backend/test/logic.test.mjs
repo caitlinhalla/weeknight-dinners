@@ -4,6 +4,8 @@ import { createHmac } from "node:crypto";
 import { cleanInput, buildPrompt, cleanRecipes, OUTPUT_SCHEMA } from "../src/lib/plan.mjs";
 import { entitlement, weekKey, describe } from "../src/lib/entitle.mjs";
 import { formEncode, verifySignature, subscriptionFields } from "../src/lib/stripe.mjs";
+import { localParts, offsetMinutes, slotsFor, utcSlots, due, cleanPrefs, signToken, verifyToken } from "../src/lib/remind.mjs";
+import { shoppingListBody } from "../src/lib/instacart.mjs";
 
 const DAY = 864e5;
 
@@ -58,7 +60,7 @@ test("cleanRecipes drops bad entries and caps to the count", () => {
   const rs = cleanRecipes(out, 2);
   assert.equal(rs.length, 2);
   assert.equal(rs[0].totalMin, 30);
-  assert.deepEqual(rs[0].ingredients, [{ item: "salt", need: false }, { item: "beef", need: true }]);
+  assert.deepEqual(rs[0].ingredients.map((g) => [g.item, g.need]), [["salt", false], ["beef", true]]);
   assert.equal(rs[1].title, "B");
   assert.deepEqual(cleanRecipes(null, 4), []);
 });
@@ -109,4 +111,68 @@ test("subscriptionFields reads period end from either API version", () => {
   const f = subscriptionFields({ id: "s", status: "active", customer: { id: "c" }, items: { data: [{ current_period_end: 200 }] } });
   assert.equal(f.periodEnd, 200000);
   assert.equal(f.customerId, "c");
+});
+
+test("prompt includes favourite creators and asks for original recipes", () => {
+  const i = cleanInput({ profile: { inspiration: ["Mary's Whole Life", "Nom Nom Paleo"] } });
+  assert.match(buildPrompt(i), /Recipe creators they love: Mary's Whole Life, Nom Nom Paleo/);
+});
+
+test("cleanRecipes keeps shoppable name, quantity and unit", () => {
+  const [r] = cleanRecipes({ recipes: [{ title: "A", ingredients: [{ item: "1½ lb chicken thighs", name: "chicken thighs", quantity: 1.5, unit: "lb", need: true }] }] }, 1);
+  assert.deepEqual(r.ingredients[0], { item: "1½ lb chicken thighs", name: "chicken thighs", quantity: 1.5, unit: "lb", need: true });
+});
+
+test("time zones: Toronto offset and local parts", () => {
+  const winter = Date.UTC(2026, 11, 4, 21, 0); // Fri 4 Dec, 16:00 in Toronto
+  assert.equal(offsetMinutes("America/Toronto", winter), -300);
+  assert.equal(offsetMinutes("America/Toronto", Date.UTC(2026, 6, 1, 12)), -240);
+  assert.equal(offsetMinutes("America/St_Johns", winter), -210);
+  assert.deepEqual(localParts("America/Toronto", winter), { dow: 5, hour: 16, ymd: "2026-12-04" });
+});
+
+test("reminder slots land on the right UTC hour, including half-hour zones", () => {
+  const now = Date.UTC(2026, 11, 4, 12);
+  const p = { tz: "America/Toronto", weekly: true, weeklyDay: 0, weeklyHour: 9, nightly: true, nightlyHour: 16 };
+  assert.deepEqual(slotsFor(p, now), { weekly: 14, nightly: 21 }); // Sun 14:00 UTC, 21:00 UTC
+  const nl = slotsFor({ ...p, tz: "America/St_Johns" }, now);
+  assert.equal(nl.nightly, 20); // 16:00 NST = 19:30 UTC, sent at 20:00 UTC = 16:30 local
+  const run = Date.UTC(2026, 11, 4, 21, 2);
+  assert.ok(utcSlots(run).nightly.includes(21));
+  assert.equal(due("nightly", p, run), true);
+  assert.equal(due("nightly", { ...p, nightlySent: "2026-12-04" }, run), false);
+  assert.equal(due("nightly", { ...p, nightly: false }, run), false);
+  assert.equal(due("weekly", p, Date.UTC(2026, 11, 6, 14, 2)), true); // Sunday 9am Toronto
+  assert.equal(due("weekly", p, run), false);
+  // Daylight saving: in July 16:00 Toronto is 20:00 UTC, one slot earlier; the sender checks neighbours.
+  assert.ok(utcSlots(Date.UTC(2026, 6, 3, 20, 2)).nightly.includes(21));
+  assert.equal(due("nightly", p, Date.UTC(2026, 6, 3, 20, 2)), true);
+});
+
+test("cleanPrefs validates input", () => {
+  const p = cleanPrefs({ weekly: 1, weeklyDay: 9, weeklyHour: "8", nightly: false, tz: "Not/AZone" });
+  assert.deepEqual(p, { weekly: true, weeklyDay: 0, weeklyHour: 8, nightly: false, nightlyHour: 16, tz: "America/Toronto" });
+});
+
+test("unsubscribe tokens", () => {
+  const tok = signToken("user-1", "s3cret");
+  assert.equal(verifyToken("user-1", tok, "s3cret"), true);
+  assert.equal(verifyToken("user-2", tok, "s3cret"), false);
+  assert.equal(verifyToken("user-1", tok + "x", "s3cret"), false);
+  assert.equal(verifyToken("user-1", undefined, "s3cret"), false);
+});
+
+test("Instacart shopping list body", () => {
+  const b = shoppingListBody([
+    { name: "chicken thighs", display: "1½ lb chicken thighs", quantity: 1.5, unit: "lb" },
+    { name: "Chicken thighs", display: "dupe" },
+    { name: "lemon", display: "1 lemon", quantity: 1, unit: "each" },
+    { name: "mystery", quantity: 2, unit: "handfuls" },
+    { display: "" },
+  ], { linkback: "https://example.com/" });
+  assert.equal(b.line_items.length, 3);
+  assert.deepEqual(b.line_items[0], { name: "chicken thighs", display_text: "1½ lb chicken thighs", line_item_measurements: [{ quantity: 1.5, unit: "lb" }] });
+  assert.equal(b.line_items[2].line_item_measurements, undefined);
+  assert.equal(b.landing_page_configuration.partner_linkback_url, "https://example.com/");
+  assert.equal(b.link_type, "shopping_list");
 });

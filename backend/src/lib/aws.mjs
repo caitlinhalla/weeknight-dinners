@@ -1,6 +1,6 @@
 // AWS access: DynamoDB items for each user, secrets from Parameter Store.
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand, DeleteCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { SSMClient, GetParameterCommand } from "@aws-sdk/client-ssm";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
@@ -24,6 +24,19 @@ export async function getItem(pk, sk) {
 }
 
 export const putItem = (item) => ddb.send(new PutCommand({ TableName: TABLE, Item: item }));
+export const deleteItem = (pk, sk) => ddb.send(new DeleteCommand({ TableName: TABLE, Key: { pk, sk } }));
+
+/** Every item under one partition key (paged). */
+export async function queryAll(pk) {
+  const items = [];
+  let ExclusiveStartKey;
+  do {
+    const r = await ddb.send(new QueryCommand({ TableName: TABLE, KeyConditionExpression: "pk = :pk", ExpressionAttributeValues: { ":pk": pk }, ExclusiveStartKey }));
+    items.push(...(r.Items || []));
+    ExclusiveStartKey = r.LastEvaluatedKey;
+  } while (ExclusiveStartKey);
+  return items;
+}
 
 /** Set fields on an item (creating it), optionally under a condition with its own names and values. */
 export async function setFields(pk, sk, fields, { condition, names = {}, values = {} } = {}) {

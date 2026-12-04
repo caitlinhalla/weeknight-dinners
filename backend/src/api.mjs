@@ -2,7 +2,9 @@
 import { randomUUID } from "node:crypto";
 import { LambdaClient, InvokeCommand } from "@aws-sdk/client-lambda";
 import { json, readBody, parseJson, caller } from "./lib/http.mjs";
-import { getItem, putItem, startTrial, reserveUsage, secret, userKey } from "./lib/aws.mjs";
+import { getItem, putItem, deleteItem, setFields, startTrial, reserveUsage, secret, userKey } from "./lib/aws.mjs";
+import { cleanPrefs, slotsFor, verifyToken } from "./lib/remind.mjs";
+import { shoppingListBody, createShoppingList } from "./lib/instacart.mjs";
 import { entitlement, weekKey, describe } from "./lib/entitle.mjs";
 import { cleanInput } from "./lib/plan.mjs";
 import { stripe } from "./lib/stripe.mjs";
@@ -58,6 +60,7 @@ const routes = {
       throw e;
     }
     if (ent.startsNow) await startTrial(sub, now);
+    await setFields(userKey(sub), "BILLING", { lastPlanAt: now });
 
     const jobId = randomUUID();
     await putItem({ pk: userKey(sub), sk: "JOB#" + jobId, status: "pending", createdAt: now, ttl: nowSec() + 86400 });
@@ -74,6 +77,40 @@ const routes = {
     const job = await getItem(userKey(sub), "JOB#" + id);
     if (!job) return json(404, { error: "not_found" });
     return json(200, { status: job.status, recipes: job.recipes || null, error: job.error || null });
+  },
+
+  async "GET /reminders"({ sub }) {
+    const r = await getItem(userKey(sub), "REMIND");
+    return json(200, r ? { weekly: r.weekly, weeklyDay: r.weeklyDay, weeklyHour: r.weeklyHour, nightly: r.nightly, nightlyHour: r.nightlyHour, tz: r.tz, set: true } : { set: false });
+  },
+
+  async "PUT /reminders"({ sub, email }, event) {
+    const prev = (await getItem(userKey(sub), "REMIND")) || {};
+    const prefs = cleanPrefs(parseJson(readBody(event, 2000)), prev);
+    const now = Date.now();
+    const slots = slotsFor(prefs, now);
+    // Move the person between the hourly slots the sender reads.
+    if (prev.weeklySlot != null && prev.weeklySlot !== slots.weekly) await deleteItem("SLOT#W#" + prev.weeklySlot, sub);
+    if (prev.nightlySlot != null && prev.nightlySlot !== slots.nightly) await deleteItem("SLOT#N#" + prev.nightlySlot, sub);
+    if (slots.weekly != null) await putItem({ pk: "SLOT#W#" + slots.weekly, sk: sub });
+    if (slots.nightly != null) await putItem({ pk: "SLOT#N#" + slots.nightly, sk: sub });
+    await putItem({
+      ...prev, pk: userKey(sub), sk: "REMIND", ...prefs, email,
+      weeklySlot: slots.weekly, nightlySlot: slots.nightly,
+      consentAt: prefs.weekly || prefs.nightly ? prev.consentAt || now : prev.consentAt,
+      updatedAt: now,
+    });
+    return json(200, { ok: true });
+  },
+
+  async "POST /groceries/instacart"(_who, event) {
+    const key = await secret("instacart-key").catch(() => null);
+    if (!key) return json(501, { error: "instacart_off", message: "Instacart ordering isn't set up yet." });
+    const body = parseJson(readBody(event, 60_000));
+    const req = shoppingListBody(body.items, { linkback: APP_URL });
+    if (!req.line_items.length) return json(400, { error: "empty", message: "Nothing to buy yet." });
+    const url = await createShoppingList(key, process.env.INSTACART_BASE_URL, req);
+    return json(200, { url });
   },
 
   async "POST /billing/checkout"({ sub, email }) {
@@ -102,7 +139,25 @@ const routes = {
   },
 };
 
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+/** The link at the bottom of reminder emails (and mail apps' one-click unsubscribe). No sign-in needed. */
+async function unsubscribe(event) {
+  const q = event.queryStringParameters || {};
+  const ok = !!(q.u && q.t) && verifyToken(q.u, q.t, await secret("unsubscribe-secret"));
+  if (ok && (await getItem(userKey(q.u), "REMIND"))) {
+    await setFields(userKey(q.u), "REMIND", { weekly: false, nightly: false, unsubscribedAt: Date.now() });
+  }
+  const msg = ok ? "You won't get any more reminder emails. You can turn them back on in the app." : "That link didn't work. You can turn reminders off in the app.";
+  return {
+    statusCode: ok ? 200 : 400,
+    headers: { "content-type": "text/html; charset=utf-8" },
+    body: `<!doctype html><meta name=viewport content="width=device-width"><body style="font-family:Georgia,serif;background:#f7f4ef;color:#1d1b18;padding:48px 24px;max-width:520px;margin:auto"><h1 style="font-weight:400">Reminders</h1><p style="font-family:Helvetica,Arial,sans-serif;font-size:16px">${msg}</p><p><a href="${esc(APP_URL)}" style="color:#1d1b18">Back to Weeknight Dinners</a></p>`,
+  };
+}
+
 export async function handler(event) {
+  if (event.routeKey === "GET /unsubscribe" || event.routeKey === "POST /unsubscribe") return unsubscribe(event);
   const who = caller(event);
   if (!who.sub) return json(401, { error: "sign_in" });
   const route = routes[event.routeKey];

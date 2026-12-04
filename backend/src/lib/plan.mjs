@@ -28,6 +28,7 @@ export function cleanInput(body) {
       equip: list(p.equip, 12, 40),
       handsOn: Math.min(120, Math.max(10, Number(p.handsOn) || 30)),
       serve: list(p.serve, 8, 60),
+      inspiration: list(p.inspiration, 12, 60),
       loves: str(p.loves, 300),
     },
     pantry: list(body?.pantry, 150, 100),
@@ -44,6 +45,8 @@ Rules you always follow:
 - Give prep-ahead notes: what can be chopped, marinated or made ahead, and how far ahead.
 - Favour hands-off methods (oven, pressure cooker, simmering) and the family's own kitchen gear.
 - If a packaged item could hide something on the must-avoid list, say which label to check in "check"; otherwise "check" is an empty string.
+- When the family names recipe creators they love, cook in their spirit (their flavour profiles, techniques and kinds of dishes) but write your own original recipes; never reproduce or name one of their recipes.
+- For each ingredient give "item" as the cook reads it ("1½ lb boneless chicken thighs"), "name" as a plain grocery search term ("chicken thighs"), and "quantity" and "unit" for shopping (unit one of: each, lb, oz, g, kg, cup, tbsp, tsp, ml, l, can, package, bunch, head, clove).
 - Each dinner in a plan is different from the others and from any listed past dinners.`;
 
 export function buildPrompt(input) {
@@ -63,7 +66,8 @@ export function buildPrompt(input) {
     `- Eating style: ${p.lean.join(", ") || "no preference"}`,
     `- Kitchen gear: ${p.equip.join(", ") || "basic stovetop and oven"}`,
     `- Max hands-on time per dinner: ${p.handsOn} minutes`,
-    `- They love: ${p.loves || "not given"}`,
+    `- Recipe creators they love: ${p.inspiration.join(", ") || "not given"}`,
+    `- Other dishes and styles they love: ${p.loves || "not given"}`,
     "",
     "WHAT THEY ALREADY HAVE",
     pantry.length ? pantry.map((x) => "- " + x).join("\n") : "Not given; use common pantry staples.",
@@ -96,8 +100,14 @@ const recipeSchema = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["item", "need"],
-        properties: { item: { type: "string" }, need: { type: "boolean" } },
+        required: ["item", "name", "quantity", "unit", "need"],
+        properties: {
+          item: { type: "string" },
+          name: { type: "string" },
+          quantity: { type: "number" },
+          unit: { type: "string" },
+          need: { type: "boolean" },
+        },
       },
     },
     steps: { type: "array", items: { type: "string" } },
@@ -127,7 +137,13 @@ export function cleanRecipes(out, count) {
       prepAhead: list(r.prepAhead, 10, 400),
       ingredients: (Array.isArray(r.ingredients) ? r.ingredients : [])
         .slice(0, 40)
-        .map((g) => (typeof g === "string" ? { item: str(g), need: false } : { item: str(g?.item), need: !!g?.need }))
+        .map((g) => (typeof g === "string" ? { item: str(g), need: false } : {
+          item: str(g?.item),
+          name: str(g?.name, 80) || undefined,
+          quantity: Number(g?.quantity) > 0 ? Number(g.quantity) : undefined,
+          unit: str(g?.unit, 20) || undefined,
+          need: !!g?.need,
+        }))
         .filter((g) => g.item),
       steps: list(r.steps, 20, 800),
     }));

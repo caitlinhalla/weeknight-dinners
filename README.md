@@ -7,7 +7,12 @@ Plan weeknight dinners from what you already have.
 - Pick serving options: plain kids' plates set aside before the spice goes in, sauce on the side, build-your-own, all mild, or toddler-safe cuts.
 - Every recipe has prep-ahead notes, amounts written into the steps, an ingredient checklist and a to-buy list. "What we're making tonight" only suggests dinners you haven't made, and made dinners go into a recipe box.
 
-The first week of plans is free; after that it's a monthly subscription through Stripe.
+- Recipes are written in the spirit of the creators you love (Mary's Whole Life, Nom Nom Paleo and others), but they're original.
+- Send the to-buy list to Instacart, or find each item on Amazon.
+- Get opt-in reminder emails: a weekly "plan your week" and a daily "tonight's dinner".
+- Install it on your home screen.
+
+New visitors answer three quick questions (what's in the kitchen, who you're feeding, whose recipes you love) and get their first plan straight away. The first 14 days are free; after that it's a monthly subscription through Stripe.
 
 ## How it fits together
 
@@ -19,8 +24,10 @@ GitHub Pages (index.html)
 API Gateway (checks the token) ──► Lambda: api.mjs
    │                                 ├─ DynamoDB: settings, week, recipe box, trial, usage
    │                                 ├─ Stripe: checkout and billing portal
-   │                                 └─ starts worker.mjs ──► Claude API (key in Parameter Store)
+   │                                 ├─ starts worker.mjs ──► Claude API (key in Parameter Store)
+   │                                 └─ Instacart: shoppable list from the to-buy items
 Stripe ──► /stripe/webhook ──► Lambda: webhook.mjs (signature checked) ──► DynamoDB
+Every hour ──► Lambda: reminders.mjs ──► Amazon SES emails (one-click unsubscribe)
 ```
 
 - The Claude API key and Stripe keys sit in AWS Parameter Store and are only read by Lambda. Nothing secret is in this repo or the page.
@@ -30,7 +37,8 @@ Stripe ──► /stripe/webhook ──► Lambda: webhook.mjs (signature checke
 ## Files
 
 - `index.html`: the whole page
-- `config.js`: public settings the page needs (API address, sign-in client)
+- `config.js`: public settings the page needs (API address, sign-in client, price, Instacart and Amazon switches)
+- `manifest.webmanifest`, `sw.js`, `icons/`: home-screen install
 - `backend/template.yaml`: all the AWS resources (AWS SAM)
 - `backend/src/`: the Lambda functions
 - `backend/test/`: unit tests (`cd backend && npm test`)

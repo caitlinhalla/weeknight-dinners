@@ -23,7 +23,14 @@ Parameters:
     Default: claude-sonnet-5-5
   TrialDays:
     Type: Number
-    Default: 7
+    Default: 14
+  FromEmail:
+    Type: String
+    Description: Verified Amazon SES sender for reminder emails, e.g. "Weeknight Dinners <hello@yourdomain.com>"
+  InstacartBaseUrl:
+    Type: String
+    Default: https://connect.dev.instacart.tools
+    Description: Instacart Developer Platform base URL (switch to https://connect.instacart.com for production keys)
   WeeklyLimit:
     Type: Number
     Default: 10
@@ -45,6 +52,7 @@ Globals:
         CLAUDE_MODEL: !Ref ClaudeModel
         TRIAL_DAYS: !Ref TrialDays
         WEEKLY_LIMIT: !Ref WeeklyLimit
+        INSTACART_BASE_URL: !Ref InstacartBaseUrl
 
 Resources:
   Table:
@@ -146,6 +154,11 @@ Resources:
         Job: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: "/jobs/{id}" } }
         Checkout: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /billing/checkout } }
         Portal: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /billing/portal } }
+        GetReminders: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /reminders } }
+        PutReminders: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PUT, Path: /reminders } }
+        Instacart: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /groceries/instacart } }
+        Unsubscribe: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /unsubscribe, Auth: { Authorizer: NONE } } }
+        UnsubscribeOneClick: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /unsubscribe, Auth: { Authorizer: NONE } } }
 
   WorkerFunction:
     Type: AWS::Serverless::Function
@@ -161,6 +174,33 @@ Resources:
               Resource: "*"
               Condition:
                 StringEquals: { kms:ViaService: !Sub "ssm.${AWS::Region}.amazonaws.com" }
+
+  ReminderFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: reminders.handler
+      Timeout: 300
+      Environment:
+        Variables:
+          FROM_EMAIL: !Ref FromEmail
+          API_URL: !Sub https://${Api}.execute-api.${AWS::Region}.amazonaws.com
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref Table }
+        - SSMParameterReadPolicy: { ParameterName: weeknight-dinners/* }
+        - Statement:
+            - Effect: Allow
+              Action: kms:Decrypt
+              Resource: "*"
+              Condition:
+                StringEquals: { kms:ViaService: !Sub "ssm.${AWS::Region}.amazonaws.com" }
+            - Effect: Allow
+              Action: ses:SendEmail
+              Resource: "*"
+      Events:
+        Hourly:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: cron(2 * * * ? *)
 
   WebhookFunction:
     Type: AWS::Serverless::Function
