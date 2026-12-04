@@ -11,6 +11,7 @@ Plan weeknight dinners from what you already have.
 - Send the to-buy list to Instacart, or find each item on Amazon.
 - Get opt-in reminder emails: a weekly "plan your week" and a daily "tonight's dinner".
 - Install it on your home screen.
+- Delete your account any time from Settings. That cancels the subscription right away and erases everything stored about you.
 
 New visitors answer three quick questions (what's in the kitchen, who you're feeding, whose recipes you love) and get their first plan straight away. The first 14 days are free; after that it's a monthly subscription through Stripe.
 
@@ -36,7 +37,8 @@ Every hour ──► Lambda: reminders.mjs ──► Amazon SES emails (one-clic
 
 ## Files
 
-- `index.html`: the whole page
+- `index.html`: the page's markup and styles
+- `app.js`: the page's behaviour (kept separate so the Content-Security-Policy can block inline scripts)
 - `config.js`: public settings the page needs (API address, sign-in client, price, Instacart and Amazon switches)
 - `manifest.webmanifest`, `sw.js`, `icons/`: home-screen install
 - `backend/template.yaml`: all the AWS resources (AWS SAM)

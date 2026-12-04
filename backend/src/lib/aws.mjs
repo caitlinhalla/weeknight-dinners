@@ -1,6 +1,6 @@
 // AWS access: DynamoDB items for each user, secrets from Parameter Store.
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand, DeleteCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
+import { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand, DeleteCommand, QueryCommand, BatchWriteCommand } from "@aws-sdk/lib-dynamodb";
 import { SSMClient, GetParameterCommand } from "@aws-sdk/client-ssm";
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
@@ -36,6 +36,19 @@ export async function queryAll(pk) {
     ExclusiveStartKey = r.LastEvaluatedKey;
   } while (ExclusiveStartKey);
   return items;
+}
+
+/** Delete many items by key, 25 at a time (DynamoDB's batch limit), retrying any it hands back. */
+export async function deleteMany(keys) {
+  for (let i = 0; i < keys.length; i += 25) {
+    let RequestItems = { [TABLE]: keys.slice(i, i + 25).map((Key) => ({ DeleteRequest: { Key } })) };
+    for (let tries = 0; RequestItems[TABLE]?.length; tries++) {
+      if (tries === 5) throw new Error("couldn't delete every item");
+      if (tries) await new Promise((r) => setTimeout(r, 200 * 2 ** tries));
+      const r = await ddb.send(new BatchWriteCommand({ RequestItems }));
+      RequestItems = r.UnprocessedItems || {};
+    }
+  }
 }
 
 /** Set fields on an item (creating it), optionally under a condition with its own names and values. */

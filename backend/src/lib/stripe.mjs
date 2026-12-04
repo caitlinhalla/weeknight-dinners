@@ -1,6 +1,12 @@
 // Minimal Stripe client (no SDK): form-encoded requests and webhook signature checks.
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+/**
+ * Pinned so request and response shapes don't change when the account's default version moves.
+ * Create the webhook endpoint with this same version (docs/SETUP.md, step 5), and change both together.
+ */
+export const STRIPE_VERSION = "2026-11-18.endive";
+
 /** Flatten {a:{b:1}, c:[x]} into Stripe's form keys a[b]=1, c[0]=x. */
 export function formEncode(obj, prefix = "", out = new URLSearchParams()) {
   for (const [k, v] of Object.entries(obj)) {
@@ -12,11 +18,12 @@ export function formEncode(obj, prefix = "", out = new URLSearchParams()) {
   return out;
 }
 
-export async function stripe(secret, path, params) {
-  const res = await fetch("https://api.stripe.com/v1/" + path, {
-    method: "POST",
-    headers: { authorization: "Bearer " + secret, "content-type": "application/x-www-form-urlencoded" },
-    body: formEncode(params),
+export async function stripe(secret, path, params, method = "POST") {
+  const query = method === "GET" && params ? "?" + formEncode(params) : "";
+  const res = await fetch("https://api.stripe.com/v1/" + path + query, {
+    method,
+    headers: { authorization: "Bearer " + secret, "content-type": "application/x-www-form-urlencoded", "stripe-version": STRIPE_VERSION },
+    body: method !== "GET" && params ? formEncode(params) : undefined,
   });
   const json = await res.json();
   if (!res.ok) throw new Error(`Stripe ${path} ${res.status}: ${json?.error?.message || "error"}`);
@@ -35,6 +42,17 @@ export function verifySignature(rawBody, header, secret, nowSec = Math.floor(Dat
     const got = Buffer.from(s, "hex");
     return got.length === expected.length && timingSafeEqual(got, expected);
   });
+}
+
+/** Statuses where Stripe will still charge, or try to. */
+export const LIVE_STATUSES = new Set(["active", "trialing", "past_due", "unpaid", "incomplete", "paused"]);
+
+/** Cancel, immediately, every subscription of this customer that could still charge. */
+export async function cancelAllSubscriptions(secret, customerId) {
+  const list = await stripe(secret, "subscriptions", { customer: customerId, status: "all", limit: 100 }, "GET");
+  for (const s of list.data || []) {
+    if (LIVE_STATUSES.has(s.status)) await stripe(secret, "subscriptions/" + encodeURIComponent(s.id), null, "DELETE");
+  }
 }
 
 /** Pull what we store from a subscription object, across Stripe API versions. */

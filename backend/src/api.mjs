@@ -1,15 +1,17 @@
 // Signed-in routes. API Gateway has already checked the Cognito token.
 import { randomUUID } from "node:crypto";
 import { LambdaClient, InvokeCommand } from "@aws-sdk/client-lambda";
+import { CognitoIdentityProviderClient, AdminDeleteUserCommand } from "@aws-sdk/client-cognito-identity-provider";
 import { json, readBody, parseJson, caller } from "./lib/http.mjs";
-import { getItem, putItem, deleteItem, setFields, startTrial, reserveUsage, secret, userKey } from "./lib/aws.mjs";
+import { getItem, putItem, deleteItem, deleteMany, queryAll, setFields, startTrial, reserveUsage, secret, userKey } from "./lib/aws.mjs";
 import { cleanPrefs, slotsFor, verifyToken } from "./lib/remind.mjs";
 import { shoppingListBody, createShoppingList } from "./lib/instacart.mjs";
 import { entitlement, weekKey, describe } from "./lib/entitle.mjs";
 import { cleanInput } from "./lib/plan.mjs";
-import { stripe } from "./lib/stripe.mjs";
+import { stripe, cancelAllSubscriptions } from "./lib/stripe.mjs";
 
 const lambda = new LambdaClient({});
+const cognito = new CognitoIdentityProviderClient({});
 const TRIAL_DAYS = Number(process.env.TRIAL_DAYS || 14);
 const LIMIT = Number(process.env.WEEKLY_LIMIT || 10);
 const APP_URL = process.env.APP_URL;
@@ -141,6 +143,33 @@ const routes = {
       return_url: APP_URL,
     });
     return json(200, { url: session.url });
+  },
+
+  /**
+   * Delete my account: stop billing, erase everything stored about the person, remove the sign-in.
+   * Order matters. Stripe goes first, so a failure there leaves the account untouched and the person
+   * can try again; the sign-in goes last, so a retry can still authenticate if a step in between fails.
+   * Stripe's own records (the customer and past invoices) stay with Stripe for tax and refunds.
+   */
+  async "DELETE /account"({ sub }) {
+    const key = userKey(sub);
+    const [billing, remind] = await Promise.all([getItem(key, "BILLING"), getItem(key, "REMIND")]);
+    // Every subscription, not just the one we know of, so a stray duplicate can't keep charging.
+    if (billing?.customerId) await cancelAllSubscriptions(await secret("stripe-secret"), billing.customerId);
+    // Stripe still sends events for the canceled subscription; this marker tells the webhook to ignore them.
+    await putItem({ pk: "DELETED#" + sub, sk: "USER", deletedAt: Date.now(), ttl: nowSec() + 90 * 86400 });
+    const items = await queryAll(key);
+    await deleteMany([
+      ...items.map((i) => ({ pk: i.pk, sk: i.sk })),
+      ...(remind?.weeklySlot != null ? [{ pk: "SLOT#W#" + remind.weeklySlot, sk: sub }] : []),
+      ...(remind?.nightlySlot != null ? [{ pk: "SLOT#N#" + remind.nightlySlot, sk: sub }] : []),
+      ...(billing?.customerId ? [{ pk: "CUSTOMER#" + billing.customerId, sk: "USER" }] : []),
+    ]);
+    // With email sign-in, Cognito's username is the person's sub.
+    await cognito.send(new AdminDeleteUserCommand({ UserPoolId: process.env.USER_POOL_ID, Username: sub }))
+      .catch((e) => { if (e.name !== "UserNotFoundException") throw e; });
+    console.log("account deleted", sub);
+    return json(200, { deleted: true });
   },
 };
 

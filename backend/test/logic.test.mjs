@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { cleanInput, buildPrompt, cleanRecipes, OUTPUT_SCHEMA } from "../src/lib/plan.mjs";
 import { entitlement, weekKey, describe } from "../src/lib/entitle.mjs";
-import { formEncode, verifySignature, subscriptionFields } from "../src/lib/stripe.mjs";
+import { formEncode, verifySignature, subscriptionFields, cancelAllSubscriptions, STRIPE_VERSION } from "../src/lib/stripe.mjs";
 import { localParts, offsetMinutes, slotsFor, utcSlots, due, cleanPrefs, signToken, verifyToken } from "../src/lib/remind.mjs";
 import { shoppingListBody } from "../src/lib/instacart.mjs";
 import { readBody } from "../src/lib/http.mjs";
@@ -203,6 +203,26 @@ test("askClaude sends effort, refusal fallback and schema; maps a timeout", asyn
 
     globalThis.fetch = async () => { throw Object.assign(new Error("slow"), { name: "TimeoutError" }); };
     await assert.rejects(askClaude("k", "plan"), { code: "timeout" });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("cancelAllSubscriptions pins the API version and cancels only subscriptions that can still charge", async () => {
+  const realFetch = globalThis.fetch;
+  const calls = [];
+  try {
+    globalThis.fetch = async (url, init) => {
+      calls.push({ url, method: init.method, version: init.headers["stripe-version"], body: init.body });
+      const data = url.includes("?") ? { data: [{ id: "sub_a", status: "active" }, { id: "sub_b", status: "canceled" }, { id: "sub_c", status: "past_due" }] } : { id: "x", status: "canceled" };
+      return new Response(JSON.stringify(data));
+    };
+    await cancelAllSubscriptions("sk_test", "cus_1");
+    assert.equal(calls[0].method, "GET");
+    assert.match(calls[0].url, /subscriptions\?customer=cus_1&status=all&limit=100$/);
+    assert.equal(calls[0].body, undefined);
+    assert.deepEqual(calls.slice(1).map((c) => [c.method, c.url.split("/").pop()]), [["DELETE", "sub_a"], ["DELETE", "sub_c"]]);
+    assert.ok(calls.every((c) => c.version === STRIPE_VERSION));
   } finally {
     globalThis.fetch = realFetch;
   }

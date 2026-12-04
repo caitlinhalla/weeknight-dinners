@@ -120,7 +120,7 @@ Resources:
       CorsConfiguration:
         AllowOrigins: [!Ref AllowedOrigin]
         AllowHeaders: [authorization, content-type]
-        AllowMethods: [GET, PUT, POST, OPTIONS]
+        AllowMethods: [GET, PUT, POST, DELETE, OPTIONS]
         MaxAge: 600
       DefaultRouteSettings:
         ThrottlingBurstLimit: 20
@@ -147,6 +147,7 @@ Resources:
       Environment:
         Variables:
           WORKER_NAME: !Ref WorkerFunction
+          USER_POOL_ID: !Ref UserPool
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }
         - LambdaInvokePolicy: { FunctionName: !Ref WorkerFunction }
@@ -157,6 +158,10 @@ Resources:
               Resource: "*"
               Condition:
                 StringEquals: { kms:ViaService: !Sub "ssm.${AWS::Region}.amazonaws.com" }
+            # "Delete my account" removes the person's sign-in.
+            - Effect: Allow
+              Action: cognito-idp:AdminDeleteUser
+              Resource: !GetAtt UserPool.Arn
       Events:
         Me: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /me } }
         GetState: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /state } }
@@ -167,6 +172,7 @@ Resources:
         Portal: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /billing/portal } }
         GetReminders: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /reminders } }
         PutReminders: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PUT, Path: /reminders } }
+        DeleteAccount: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: DELETE, Path: /account } }
         Instacart: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /groceries/instacart } }
         Unsubscribe: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /unsubscribe, Auth: { Authorizer: NONE } } }
         UnsubscribeOneClick: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /unsubscribe, Auth: { Authorizer: NONE } } }

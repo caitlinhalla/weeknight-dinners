@@ -65,7 +65,7 @@ When it finishes, it prints **Outputs**: `ApiUrl`, `AuthDomain`, `ClientId` and 
 
 ## 5. Stripe webhook
 
-1. In Stripe, go to **Developers → Webhooks → Add endpoint** and paste `StripeWebhookUrl`.
+1. In Stripe, go to **Developers → Webhooks → Add endpoint** and paste `StripeWebhookUrl`. Set the endpoint's API version to `2026-11-18.endive`, the version the backend pins in `backend/src/lib/stripe.mjs`. (The Dashboard only offers the latest version. If Stripe has released a newer one, create the endpoint with the API, or update `STRIPE_VERSION` and test.)
 2. Select these events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`.
 3. Copy the signing secret (`whsec_...`) and store it:
 
@@ -89,6 +89,8 @@ window.APP = {
 ```
 
 These values are public; there's nothing secret in `config.js`. Commit and push.
+
+The page's Content-Security-Policy (a `<meta>` tag near the top of `index.html`) only lets the page talk to API and sign-in hosts in `ca-central-1`. If you deployed to another region, change `ca-central-1` in that tag too, or every call to the API will be blocked (the browser console says "violates the following Content Security Policy directive").
 
 ## 6b. Instacart (optional)
 
@@ -114,6 +116,7 @@ In the repo, go to **Settings → Pages → Build and deployment**, choose **Dep
 3. Tap **Yes, remind me** on the reminder card. In Settings, set the daily email for the next hour and check that it arrives (the sender runs a couple of minutes past each hour). Its "Turn off reminder emails" link opens a page with a button; nothing changes until you press it.
 4. Tap **Subscribe** and pay with Stripe's test card `4242 4242 4242 4242` (any future date, any CVC). You'll come back to the page as "Subscribed".
 5. Tap **Manage billing** and cancel. The banner should show the end date.
+6. With a second test account that has subscribed, open **Settings → Delete my account → Delete everything**. Check that the subscription shows as cancelled in Stripe, the user is gone from the Cognito user pool, and the table has no `USER#<sub>` items left (only a `DELETED#<sub>` marker, which expires after 90 days).
 
 To test the end of the free trial without waiting, open the DynamoDB table in the AWS console, find your `BILLING` item, and set `trialStartedAt` to a time 15 days ago, in milliseconds.
 

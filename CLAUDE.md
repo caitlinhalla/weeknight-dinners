@@ -6,7 +6,7 @@ Owner: Caitlin (GitHub `caitlinhalla`). It grew out of her own weekly meal plann
 
 ## Layout
 
-- `index.html` – the whole front end: one page, vanilla JS, no build step. Hosted on GitHub Pages.
+- `index.html` + `app.js` – the front end: one page, vanilla JS, no build step. Hosted on GitHub Pages. Keep scripts in `app.js`: the Content-Security-Policy in `index.html` blocks inline scripts, and its `connect-src` names the `ca-central-1` API and sign-in hosts.
 - `config.js` – public settings (API URL, Cognito domain and client id, price label, trial days, Instacart/Amazon switches). Never put secrets here.
 - `manifest.webmanifest`, `sw.js`, `icons/` – home-screen install. Bump `CACHE` in `sw.js` when shell files change.
 - `backend/` – AWS SAM app (Node 22, ES modules, no npm dependencies beyond the AWS SDK that Lambda provides).
@@ -35,6 +35,8 @@ Owner: Caitlin (GitHub `caitlinhalla`). It grew out of her own weekly meal plann
 - **Reminders are opt-in only** with one-click unsubscribe (CASL). Never email without consent. The unsubscribe GET only shows a confirm button and the POST does the work, because mail scanners open links.
 - **Sync**: the first sync on a device lets the account's saved copy win (pantry items and recipe box merged in), so taps made before signing in can't overwrite the account. After that the newer copy wins.
 - **Checkout** sends people who already have a subscription to the billing portal, never into a second subscription.
+- **Delete my account** (`DELETE /account`) runs in this order: cancel every live Stripe subscription, write a `DELETED#<sub>` marker (90-day TTL) so the webhook ignores late events and cancels any subscription that appears afterwards, erase all `USER#<sub>` items plus slot and customer mappings, then remove the Cognito user. Stripe keeps its own customer and invoice records for tax.
+- **Stripe API version is pinned** (`STRIPE_VERSION` in `src/lib/stripe.mjs`). The webhook endpoint must use the same version; change both together.
 - **Instacart**: Developer Platform "shopping list" link from the to-buy items. Canadian store coverage is unconfirmed.
 - **Amazon**: no public cart API, so "Find on Amazon" search links (optional Associates tag).
 - **Inspiration creators** (Mary's Whole Life, Nom Nom Paleo, ...): cook in their spirit but never reproduce or name their recipes.
