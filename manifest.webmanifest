@@ -1,7 +1,7 @@
 {
   "name": "Weeknight Dinners",
   "short_name": "Dinners",
-  "description": "This week's dinners from what's already in your kitchen.",
+  "description": "Stop cooking two dinners. Recipes that set the kids' plain plate aside before the spice goes in.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

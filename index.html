@@ -6,8 +6,8 @@
      backend outside ca-central-1, change the region here too (docs/SETUP.md, step 6). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://*.execute-api.ca-central-1.amazonaws.com https://*.auth.ca-central-1.amazoncognito.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Weeknight Dinners</title>
-<meta name="description" content="This week's dinners from what's already in your kitchen, with prep-ahead notes and plain plates for picky eaters.">
+<title>Weeknight Dinners · Stop cooking two dinners</title>
+<meta name="description" content="Weeknight dinners for families with picky eaters. Each recipe sets the kids' plain plate aside before the spice goes in, so one pot feeds everyone, using what's already in your kitchen.">
 <meta name="theme-color" content="#f7f4ef" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#141210" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
@@ -73,7 +73,11 @@ a{color:inherit}
 .hero .wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(28px,5vw,72px);align-items:center}
 .hero h1{font-size:clamp(44px,6.4vw,80px)}
 .hero h1 em{font-style:italic}
-.lede{font-size:18px;color:var(--muted);max-width:30em;margin:22px 0 30px}
+.lede{font-size:18px;color:var(--muted);max-width:30em;margin:22px 0 22px}
+.points{list-style:none;padding:0;margin:0 0 30px;display:grid;gap:10px;max-width:32em}
+.points li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;font-size:16px}
+.points li::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--clay);margin-top:9px}
+.points strong{font-weight:500}
 .tonight{background:var(--blush);border-radius:28px;padding:clamp(22px,3vw,34px);box-shadow:var(--e1)}
 .tonight .plate{margin:-4px 0 18px}
 .tonight h2{font-size:clamp(30px,3.4vw,42px);margin:0 0 10px}
@@ -209,9 +213,15 @@ select.field{appearance:none;background-image:linear-gradient(45deg,transparent 
 <main>
 <section class="hero gut" id="hero"><div class="wrap">
   <div id="pitch">
-    <p class="kicker">Family dinners, planned</p>
-    <h1>This week's dinners, from what's <em>already</em> in your kitchen.</h1>
-    <p class="lede">Tell us what you have and who you're feeding. You'll get simple recipes with prep-ahead notes, and plain plates for picky eaters set aside before the spice goes in.</p>
+    <p class="kicker">For kids who like things plain</p>
+    <h1>Stop cooking <em>two</em> dinners.</h1>
+    <p class="lede">Weeknight recipes that set the kids' plain plate aside before the spice goes in. One pot, everyone fed.</p>
+    <ul class="points">
+      <li><span><strong>Plain plate first.</strong> Every recipe tells you exactly when to set the kids' portion aside.</span></li>
+      <li><span><strong>Uses what you have.</strong> You only buy the few things you're missing.</span></li>
+      <li><span><strong>Prep ahead.</strong> Chop at lunch, so dinner comes together fast at 5.</span></li>
+      <li><span><strong>Must-avoids taken seriously.</strong> Allergies and hard no's, hidden sources included.</span></li>
+    </ul>
     <div class="row"><button class="btn filled" data-act="start" id="startBtn">Start your free two weeks</button><a class="btn text" href="#week">See an example</a></div>
   </div>
   <div class="tonight" id="tonight"></div>

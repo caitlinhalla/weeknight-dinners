@@ -1,6 +1,6 @@
 // Keeps the app shell available offline and makes the site installable.
 // API calls and sign-in always go to the network.
-const CACHE = "wd-v4";
+const CACHE = "wd-v5";
 const SHELL = ["./", "index.html", "app.js", "config.js", "manifest.webmanifest", "icons/icon-192.png"];
 const SHELL_URLS = new Set(SHELL.map((p) => new URL(p, self.location).href));
 

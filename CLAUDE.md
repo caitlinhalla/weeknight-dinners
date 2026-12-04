@@ -41,6 +41,7 @@ Owner: Caitlin (GitHub `caitlinhalla`). It grew out of her own weekly meal plann
 - **Instacart**: Developer Platform "shopping list" link from the to-buy items. Canadian store coverage is unconfirmed.
 - **Amazon**: no public cart API, so "Find on Amazon" search links (optional Associates tag).
 - **Inspiration creators** (Mary's Whole Life, Nom Nom Paleo, ...): cook in their spirit but never reproduce or name their recipes.
+- **Positioning**: for parents of picky eaters. Headline "Stop cooking two dinners": one pot, with the kids' plain plate set aside before the spice goes in. The generic "AI meal planner" space is crowded, so lead with this split, not with AI. Never promise the kids will eat it. Use "picky eaters" in search text (meta description) but warmer words ("kids who like things plain") in headlines. The product name is still open: Cupboard, Ladle, Larder, Simmer, Sous and Hearth are crowded; Trivet and Tureen were the least crowded but weren't liked.
 - **Look**: warm editorial (Cormorant Garamond + Jost, paper background, blush accent) with plain Material-style controls. Elegant but simple; busy parents first.
 
 ## Recipe rules the prompt enforces
