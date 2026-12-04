@@ -1,0 +1,71 @@
+// AWS access: DynamoDB items for each user, secrets from Parameter Store.
+import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { SSMClient, GetParameterCommand } from "@aws-sdk/client-ssm";
+
+const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
+const ssm = new SSMClient({});
+const TABLE = process.env.TABLE;
+export const userKey = (sub) => "USER#" + sub;
+
+const cache = new Map();
+/** Read a SecureString once per container, e.g. secret("anthropic-key"). */
+export async function secret(name) {
+  if (!cache.has(name)) {
+    const r = await ssm.send(new GetParameterCommand({ Name: `${process.env.PARAM_PREFIX}/${name}`, WithDecryption: true }));
+    cache.set(name, r.Parameter.Value);
+  }
+  return cache.get(name);
+}
+
+export async function getItem(pk, sk) {
+  const r = await ddb.send(new GetCommand({ TableName: TABLE, Key: { pk, sk } }));
+  return r.Item || null;
+}
+
+export const putItem = (item) => ddb.send(new PutCommand({ TableName: TABLE, Item: item }));
+
+/** Set fields on an item (creating it), optionally under a condition with its own names and values. */
+export async function setFields(pk, sk, fields, { condition, names = {}, values = {} } = {}) {
+  const keys = Object.keys(fields).filter((k) => fields[k] !== undefined);
+  return ddb.send(new UpdateCommand({
+    TableName: TABLE,
+    Key: { pk, sk },
+    UpdateExpression: "SET " + keys.map((_, i) => `#f${i} = :v${i}`).join(", "),
+    ConditionExpression: condition,
+    ExpressionAttributeNames: { ...Object.fromEntries(keys.map((k, i) => ["#f" + i, k])), ...names },
+    ExpressionAttributeValues: { ...Object.fromEntries(keys.map((k, i) => [":v" + i, fields[k]])), ...values },
+  }));
+}
+
+/** Start the free week once; a second call leaves the first start time alone. */
+export async function startTrial(sub, now) {
+  await setFields(userKey(sub), "BILLING", { trialStartedAt: now }, {
+    condition: "attribute_not_exists(#t)", names: { "#t": "trialStartedAt" },
+  }).catch((e) => { if (e.name !== "ConditionalCheckFailedException") throw e; });
+}
+
+/** Count one plan against this week's cap. Throws ConditionalCheckFailedException when full. */
+export async function reserveUsage(sub, week, limit, ttl) {
+  const r = await ddb.send(new UpdateCommand({
+    TableName: TABLE,
+    Key: { pk: userKey(sub), sk: "USAGE#" + week },
+    UpdateExpression: "ADD #c :one SET #ttl = :ttl",
+    ConditionExpression: "attribute_not_exists(#c) OR #c < :lim",
+    ExpressionAttributeNames: { "#c": "count", "#ttl": "ttl" },
+    ExpressionAttributeValues: { ":one": 1, ":lim": limit, ":ttl": ttl },
+    ReturnValues: "UPDATED_NEW",
+  }));
+  return r.Attributes.count;
+}
+
+export async function releaseUsage(sub, week) {
+  await ddb.send(new UpdateCommand({
+    TableName: TABLE,
+    Key: { pk: userKey(sub), sk: "USAGE#" + week },
+    UpdateExpression: "ADD #c :minus",
+    ConditionExpression: "#c > :zero",
+    ExpressionAttributeNames: { "#c": "count" },
+    ExpressionAttributeValues: { ":minus": -1, ":zero": 0 },
+  })).catch(() => {});
+}

@@ -6,6 +6,7 @@
 <meta name="description" content="Plan weeknight dinners from what you already have, with plain plates for picky eaters.">
 <title>Weeknight Dinners</title>
 <meta name="claude:viewport-fit-sides" content="cover">
+<script src="config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -71,6 +72,11 @@ textarea{min-height:170px;resize:vertical}
 .addrow{display:flex;gap:8px}.addrow input{flex:1}
 .pantry{margin-top:12px}.pantry button{min-height:36px;padding:0 12px;background:var(--panel)}.pantry button::after{content:"×";margin-left:8px;color:var(--soft);font-weight:700}
 button.small{min-height:36px;padding:0 12px;font-size:14px}
+.acct{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-bottom:18px;font-size:15px}
+.acct button{background:transparent;color:var(--on);border-color:color-mix(in srgb,var(--on) 45%,transparent);min-height:38px}
+.acct span{color:color-mix(in srgb,var(--on) 85%,transparent);overflow-wrap:anywhere}
+.planinfo{margin-top:16px;border-radius:12px;background:var(--bg);border:1.5px solid var(--line);padding:12px 14px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
+.planinfo:empty{display:none}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:0 14px}
 .status{margin-top:14px;font-size:15px;min-height:1.5em}
 .status.err{color:var(--tomato);font-weight:600}
@@ -88,7 +94,7 @@ button.small{min-height:36px;padding:0 12px;font-size:14px}
 </head>
 <body>
 
-<header class="band top"><div class="wrap topgrid">
+<header class="band top"><nav class="wrap acct" id="acct"></nav><div class="wrap topgrid">
   <div>
     <h1>Weeknight Dinners</h1>
     <p class="lede">Say how many dinners you need, what you already have, and how your family eats. Each recipe comes with prep-ahead notes, and plain plates for picky eaters if you want them.</p>
@@ -116,7 +122,8 @@ button.small{min-height:36px;padding:0 12px;font-size:14px}
         <div><label for="dinners">How many dinners</label><select id="dinners"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option></select></div>
         <div><label for="extra">Anything this week? <span class="hint">Optional</span></label><input type="text" id="extra" placeholder="Busy Wednesday, one soup"></div>
       </div>
-      <div class="row" style="margin-top:18px"><button class="go" id="gen">Plan my dinners</button><button id="stop" hidden>Stop</button></div>
+      <div class="row" style="margin-top:18px"><button class="go" id="gen">Plan my dinners</button></div>
+      <div class="planinfo" id="planinfo"></div>
       <div class="status" id="status"></div>
     </div>
     <div>
@@ -161,7 +168,8 @@ const AVOID=['Gluten','Dairy','Eggs','Peanuts','Tree nuts','Shellfish','Fish','S
 const LEAN=['No preference','Vegetarian','Pescatarian','Paleo-leaning','Low-carb','Mediterranean','Kosher','Halal'];
 const EQUIP=['Instant Pot','Air fryer','Slow cooker','Cast iron','Dutch oven','Sheet pan','Grill','Rice cooker'];
 const SERVE=['Plain kids\' plates set aside','Sauce on the side','Build-your-own (bowls, tacos)','Keep it all mild','Toddler-safe cuts'];
-const CLAUDE_URL='https://claude.ai/artifact/NskSvZW3NKymBdp5mYXbVm';
+const C=window.APP||{};
+const READY=!!(C.apiUrl&&C.authDomain&&C.clientId);
 const HUES=['#e8a33d','#d95b3a','#4e9a5b','#7a5ab8','#3a7fc2','#c9476e'];
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
@@ -182,15 +190,40 @@ function fix(){S.profile={...DEFP,...S.profile};if(!Array.isArray(S.profile.serv
  S.box=S.box||[]}
 try{const l=JSON.parse(localStorage.getItem(KEY)||'null');if(l&&l.week)S=l}catch(e){}
 fix();
-let open=null,db=null,uid=null,dbOK=false,sample=null;
+let open=null,me=null,busy=false;
+
+/* ---------- account ---------- */
+const AUTH_KEY='wd.auth';
+let auth=null;try{auth=JSON.parse(localStorage.getItem(AUTH_KEY)||'null')}catch(e){}
+const b64url=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const rnd=n=>b64url(crypto.getRandomValues(new Uint8Array(n)));
+async function signIn(){if(!READY)return;const v=rnd(48),st=rnd(16);
+ try{sessionStorage.setItem('wd.pkce',JSON.stringify({v,st}))}catch(e){}
+ const ch=b64url(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
+ location.href='https://'+C.authDomain+'/oauth2/authorize?'+new URLSearchParams({response_type:'code',client_id:C.clientId,redirect_uri:C.redirectUri,scope:'openid email profile',code_challenge_method:'S256',code_challenge:ch,state:st})}
+async function tokens(params){const r=await fetch('https://'+C.authDomain+'/oauth2/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:C.clientId,...params})});
+ if(!r.ok)throw new Error('token');const j=await r.json();
+ auth={id:j.id_token,refresh:j.refresh_token||auth?.refresh,exp:Date.now()+(j.expires_in-60)*1000};try{localStorage.setItem(AUTH_KEY,JSON.stringify(auth))}catch(e){}}
+async function finishSignIn(){const u=new URL(location.href),code=u.searchParams.get('code'),st=u.searchParams.get('state');if(!code)return;
+ let p=null;try{p=JSON.parse(sessionStorage.getItem('wd.pkce')||'null');sessionStorage.removeItem('wd.pkce')}catch(e){}
+ history.replaceState(null,'',u.pathname+u.hash);if(p&&p.st===st)await tokens({grant_type:'authorization_code',code,redirect_uri:C.redirectUri,code_verifier:p.v}).catch(()=>{})}
+function forget(){auth=null;me=null;try{localStorage.removeItem(AUTH_KEY)}catch(e){}}
+function signOut(){forget();location.href='https://'+C.authDomain+'/logout?'+new URLSearchParams({client_id:C.clientId,logout_uri:C.redirectUri})}
+async function idToken(){if(!auth)return null;if(Date.now()<auth.exp)return auth.id;
+ try{await tokens({grant_type:'refresh_token',refresh_token:auth.refresh});return auth.id}catch(e){forget();renderAccount();return null}}
+async function api(method,path,body){const t=await idToken();if(!t)throw{status:401};
+ const r=await fetch(C.apiUrl+path,{method,headers:{authorization:'Bearer '+t,...(body?{'content-type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
+ const j=await r.json().catch(()=>({}));if(r.status===401){forget();renderAccount()}if(!r.ok)throw{status:r.status,...j};return j}
+async function loadMe(){try{me=await api('GET','/me')}catch(e){me=null}renderAccount()}
 
 /* ---------- storage ---------- */
-let t=null,saving=false,again=false;
-function save(){S.at=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}clearTimeout(t);t=setTimeout(flush,700)}
-async function flush(){if(!dbOK)return;if(saving){again=true;return}saving=true;
- try{await db.doc('data/users/'+uid+'/state').set({json:JSON.stringify(S),at:S.at})}catch(e){dbOK=false;saveNote()}
- saving=false;if(again){again=false;flush()}}
-function saveNote(){$('savenote').textContent=dbOK?'Saved to your Claude account, so it follows you to your other devices.':'Saved in this browser only. Open it in the Claude app or claude.ai while signed in to keep it across devices.'}
+let t=null;
+function save(){S.at=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(auth){clearTimeout(t);t=setTimeout(push,1500)}}
+async function push(){try{await api('PUT','/state',{state:S})}catch(e){}}
+async function pull(){try{const r=await api('GET','/state');const x=r.state;
+ if(x&&x.week&&(x.at||0)>(S.at||0)){S=x;fix();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}renderProfile();render()}
+ else if(!S.week?.example||S.pantryItems.length)push()}catch(e){}}
+function saveNote(){$('savenote').textContent=auth?'Saved to your account, so it follows you to your other devices.':'Saved in this browser. Sign in to keep it across devices.'}
 
 /* ---------- render ---------- */
 const week=()=>S.week?.recipes||[];
@@ -248,49 +281,63 @@ let clearArmed=false;
 $('pantryClear').onclick=()=>{if(!clearArmed){clearArmed=true;$('pantryClear').textContent='Tap again to clear';setTimeout(()=>{clearArmed=false;$('pantryClear').textContent='Clear list'},3000);return}
  clearArmed=false;S.pantryItems=[];$('pantryClear').textContent='Clear list';save();renderPantry()};
 
-/* ---------- Claude ---------- */
-function brief(n,avoidTitles){const p=S.profile,avoid=[...p.avoid,...(p.avoidOther?[p.avoidOther]:[])];
- const SV={'Plain kids\' plates set aside':'Include a step where plain components (plain protein, plain veg, plain starch) are set aside for the kids BEFORE sauces, onion, or strong spices go in. Keep the shared base mild (salt, a little garlic at most); ginger, chili, lots of garlic and hot sauce go only into an adults-only sauce or a final step.','Sauce on the side':'Keep sauces and dressings separate so each person adds their own.','Build-your-own (bowls, tacos)':'Prefer meals served as separate components people assemble themselves.','Keep it all mild':'Keep every part mild; offer heat only as a condiment.','Toddler-safe cuts':'Note how to cut or soften food for a toddler (no whole grapes, cherry tomatoes or round slices).'};
- const pick=p.serve.length?'Serving needs: '+p.serve.map(x=>SV[x]||x).join(' ')+' Put the serving guidance in one or two sentences in "serving".':'Everyone eats the same meal; leave "serving" as an empty string unless there is a useful tip.';
- return 'You plan family weeknight dinners. Plan exactly '+n+' different dinner'+(n>1?'s':'')+' for this family.\n\nFAMILY\n- Adults: '+p.adults+'\n- Kids\' ages: '+(p.kids||'none given')+
- '\n- MUST AVOID (strict, never include, and check hidden sources such as soy sauce, flour-thickened sauces, stock, breadcrumbs): '+(avoid.join(', ')||'nothing')+
- '\n- Eating style: '+p.lean.join(', ')+'\n- Kitchen gear to favour: '+(p.equip.join(', ')||'basic stovetop and oven')+'\n- Max hands-on time per dinner: '+p.handsOn+' minutes. The cook is often alone while watching a child, so favour hands-off steps.\n- They love: '+(p.loves||'not given')+
- '\n\nWHAT THEY ALREADY HAVE\n'+(S.pantryItems.length?S.pantryItems.map(x=>'- '+x).join('\n'):'Not given; use common pantry staples.')+'\n\nTHIS WEEK\n'+($('extra').value||'Nothing special.')+
- '\n\nRULES\n1. Use what they have first. Mark an ingredient "need": true only if it is not in their kitchen list; keep these few.\n2. '+pick+'\n3. Write every amount inside the steps, so the cook never flips back to the list.\n4. Give prep-ahead notes: what can be chopped, marinated, or made ahead, and how far ahead.\n5. If a packaged item could hide something on the must-avoid list, say which label to check in "check".\n6. Do not repeat these dinners: '+(avoidTitles.join('; ')||'none')+'.\n\n'+
- 'Reply with only JSON: {"recipes":[{"title":"Short dish name","serves":"2 adults + 2 kids","totalMin":35,"handsOnMin":20,"serving":"How to serve it for this family, or empty string","check":"Label to check, or empty string","prepAhead":["..."],"ingredients":[{"item":"1½ lb chicken breast","need":false}],"steps":["Step with amounts in it"]}]}'}
-const ERR={not_granted:'Planning needs permission to use Claude. Reload and choose Allow to try again.',sampling_disabled:'Claude isn\'t available on this account.',rate_limited:'You\'ve hit a usage limit for now. Try again a little later.',session_expired:'Please sign in to Claude again.',invalid_json:'The plan came back garbled. Try again.',refused:'Claude couldn\'t plan with that input. Try changing the details.',prompt_too_large:'That kitchen list is very long. Trim it and try again.'};
-const msg=e=>ERR[e?.code]||'Something went wrong. Try again in a moment.';
-let ctl=null;
-function clean(list){return (Array.isArray(list)?list:[]).filter(r=>r&&r.title).map(r=>({id:rid(),made:false,checked:[],title:String(r.title),serves:String(r.serves||''),totalMin:+r.totalMin||'',handsOnMin:+r.handsOnMin||'',serving:String(r.serving||''),check:String(r.check||''),prepAhead:(r.prepAhead||[]).map(String),ingredients:(r.ingredients||[]).map(g=>typeof g==='string'?{item:g}:{item:String(g.item||''),need:!!g.need}),steps:(r.steps||[]).map(String)}))}
-$('gen').onclick=async()=>{if(!sample)return;const st=$('status');st.className='status';
+/* ---------- planning ---------- */
+const PRICE=C.priceLabel||'a small monthly fee';
+const fmtDay=ms=>new Date(ms).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+function renderAccount(){
+ $('acct').innerHTML=!READY?'':auth?'<span>'+h(me?.email||'Signed in')+'</span><button id="out">Sign out</button>':'<button id="in">Sign in</button>';
+ const el=$('planinfo');let txt='',btn='';
+ if(!READY)txt='Planning isn\'t connected yet.';
+ else if(!auth){txt='Your first week of plans is free, then '+h(PRICE)+'.';btn='<button class="green" id="start">Start free week</button>'}
+ else if(me){const used=h(me.used)+' of '+h(me.limit)+' plans used this week';
+  if(me.plan==='subscribed'){txt='Subscribed'+(me.cancelAtPeriodEnd&&me.periodEnd?', ends '+h(fmtDay(me.periodEnd)):'')+' · '+used;btn='<button id="manage">Manage billing</button>'}
+  else if(me.plan==='trial'&&!me.trialStarted)txt='Your free week starts with your first plan.';
+  else if(me.plan==='trial'){const d=Math.max(1,Math.ceil((me.trialEndsAt-Date.now())/864e5));txt='Free week: '+d+' day'+(d>1?'s':'')+' left · '+used;btn='<button id="sub">Subscribe</button>'}
+  else{txt='Your free week is over. Subscribe for '+h(PRICE)+' to keep planning.';btn='<button class="go" id="sub">Subscribe</button>'}}
+ el.innerHTML=txt?'<span>'+txt+'</span>'+btn:'';
+ $('gen').disabled=busy||!READY||(me&&me.plan==='expired');saveNote()}
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.id==='in'||b.id==='start'){signIn();return}
+ if(b.id==='out'){signOut();return}
+ if(b.id==='sub'||b.id==='manage'){b.disabled=true;try{const r=await api('POST',b.id==='sub'?'/billing/checkout':'/billing/portal');location.href=r.url}catch(x){b.disabled=false;$('status').className='status err';$('status').textContent='Couldn\'t open billing. Try again.'}}});
+
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function errText(e){if(e?.status===402)return 'Your free week is over. Subscribe to keep planning.';if(e?.status===429)return e.message||'You\'ve reached this week\'s plan limit.';if(e?.status===401)return 'Please sign in again.';return e?.message||'Something went wrong. Try again in a moment.'}
+function clean(list){return (Array.isArray(list)?list:[]).map(r=>({...r,id:rid(),made:false,checked:[]}))}
+async function runPlan(count,tick){
+ const body={count,profile:S.profile,pantry:S.pantryItems,extra:$('extra').value,avoidTitles:[...S.box.slice(0,15),...week()].map(r=>r.title)};
+ const {jobId}=await api('POST','/plan',body);const t0=Date.now();
+ while(Date.now()-t0<330000){await sleep(3000);tick?.(Math.round((Date.now()-t0)/1000));
+  const j=await api('GET','/jobs/'+encodeURIComponent(jobId));
+  if(j.status==='done')return clean(j.recipes);if(j.status==='error')throw{message:j.error}}
+ throw{message:'This is taking longer than usual. Check back in a minute.'}}
+$('gen').onclick=async()=>{const st=$('status');st.className='status';
+ if(!auth){signIn();return}
  if(!S.pantryItems.length){st.className='status err';st.textContent='Add a few things you already have first.';$('pantryIn').focus();return}
  const n=Math.min(7,Math.max(1,+S.profile.dinners||4));
- ctl=new AbortController();$('gen').disabled=true;$('stop').hidden=false;st.textContent='Planning '+n+' dinner'+(n>1?'s':'')+'. This usually takes under a minute…';
- const past=[...S.box.slice(0,15),...week()].map(r=>r.title);
- try{const out=await sample.json(brief(n,past),{signal:ctl.signal,cache:false,onText:({text})=>{st.textContent='Writing recipes… '+Math.min(99,Math.round(text.length/90))+'%'}});
-  const rs=clean(out?.recipes);if(rs.length<1)throw{code:'invalid_json'};
-  S.week={recipes:rs.slice(0,n)};open=null;save();render();st.textContent='Your dinners are ready.';document.querySelector('main').scrollIntoView({behavior:'smooth'})}
- catch(e){st.className=e.code==='cancelled'?'status':'status err';st.textContent=e.code==='cancelled'?'Stopped.':msg(e)}
- $('gen').disabled=false;$('stop').hidden=true};
-$('stop').onclick=()=>ctl?.abort();
+ busy=true;renderAccount();st.textContent='Planning '+n+' dinner'+(n>1?'s':'')+'. This usually takes under a minute…';
+ try{const rs=await runPlan(n,s=>{st.textContent='Planning '+n+' dinner'+(n>1?'s':'')+'… '+s+'s'});
+  S.week={recipes:rs};open=null;save();render();st.textContent='Your dinners are ready.';document.querySelector('main').scrollIntoView({behavior:'smooth'})}
+ catch(e){st.className='status err';st.textContent=errText(e)}
+ busy=false;loadMe()};
 let armed=null;
-async function swap(btn,id){const st=$('swapstatus');if(!sample){st.textContent='Open this page in Claude to swap recipes.';return}
+async function swap(btn,id){const st=$('swapstatus');if(!auth){signIn();return}
  if(armed!==id){armed=id;btn.textContent='Tap again to swap';return}armed=null;
  btn.disabled=true;st.className='status';st.textContent='Finding a replacement…';
- try{const out=await sample.json(brief(1,[...week(),...S.box.slice(0,15)].map(r=>r.title)),{cache:false});const r=clean(out?.recipes)[0];if(!r)throw{code:'invalid_json'};
-  const i=week().findIndex(x=>x.id===id);if(i<0)return;S.week.recipes[i]=r;S.week.example=false;open=r.id;save();render()}
- catch(e){st.className='status err';st.textContent=msg(e);btn.disabled=false;btn.textContent='Swap this one'}}
+ try{const r=(await runPlan(1))[0];if(!r)throw{};const i=week().findIndex(x=>x.id===id);if(i<0)return;
+  S.week.recipes[i]=r;S.week.example=false;open=r.id;save();render()}
+ catch(e){st.className='status err';st.textContent=errText(e);btn.disabled=false;btn.textContent='Swap this one'}
+ loadMe()}
 
 /* ---------- boot ---------- */
-renderProfile();render();
-function noClaude(){$('gen').disabled=true;$('status').innerHTML='Planning runs on your own Claude account, so it only works inside Claude. <a href="'+h(CLAUDE_URL)+'">Open the planner in Claude</a>.';saveNote()}
-(async()=>{const c=window.claude;if(!c?.use){noClaude();return}
- const [s,d,u]=await Promise.all([c.use('sample'),c.use('db'),c.use('user')]);
- sample=s;if(!sample)noClaude();
- if(d&&u){uid=await u.id();if(uid){db=d;try{const snap=await db.doc('data/users/'+uid+'/state').get();
-  if(snap.exists){const x=JSON.parse(snap.data().json||'null');if(x&&(x.at||0)>(S.at||0)){S=x;fix();renderProfile();render()}}
-  dbOK=true}catch(e){dbOK=false}}}
- saveNote()})();
+renderProfile();render();renderAccount();
+(async()=>{if(!READY)return;await finishSignIn();
+ const q=new URL(location.href).searchParams.get('billing');
+ if(q){history.replaceState(null,'',location.pathname+location.hash);$('status').textContent=q==='success'?'Thanks for subscribing! Setting up your account…':'Checkout cancelled.'}
+ renderAccount();if(!auth)return;
+ await Promise.all([loadMe(),pull()]);
+ if(q==='success'){for(let i=0;i<6&&me?.plan!=='subscribed';i++){await sleep(2000);await loadMe()}$('status').textContent=me?.plan==='subscribed'?'You\'re subscribed. Happy planning!':'Payment received. Your subscription will show here shortly.'}
+})();
 }
 </script>
 

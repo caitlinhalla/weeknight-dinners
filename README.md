@@ -2,20 +2,36 @@
 
 Plan weeknight dinners from what you already have.
 
-- Choose how many dinners to plan (1 to 7).
-- Add the items already in your kitchen.
-- Set must-avoid foods (allergies, gluten, dairy and so on), how you like to eat, your kitchen gear and a hands-on time limit.
+- Choose how many dinners to plan (1 to 7) and add the items already in your kitchen.
+- Set must-avoid foods, how you like to eat, your kitchen gear and a hands-on time limit.
 - Pick serving options: plain kids' plates set aside before the spice goes in, sauce on the side, build-your-own, all mild, or toddler-safe cuts.
+- Every recipe has prep-ahead notes, amounts written into the steps, an ingredient checklist and a to-buy list. "What we're making tonight" only suggests dinners you haven't made, and made dinners go into a recipe box.
 
-Each recipe comes with prep-ahead notes, amounts written into the steps, an ingredient checklist and a list of what to buy. "What we're making tonight" only suggests dinners you haven't made yet, and made dinners go into a recipe box.
+The first week of plans is free; after that it's a monthly subscription through Stripe.
 
-## How planning works
+## How it fits together
 
-Recipes are written by Claude, using the visitor's own Claude account, so the site never holds an API key and visitors never need one. That only works inside Claude, so:
+```
+GitHub Pages (index.html)
+   │  sign-in ──► Amazon Cognito hosted page (email + password)
+   │  API calls with the sign-in token
+   ▼
+API Gateway (checks the token) ──► Lambda: api.mjs
+   │                                 ├─ DynamoDB: settings, week, recipe box, trial, usage
+   │                                 ├─ Stripe: checkout and billing portal
+   │                                 └─ starts worker.mjs ──► Claude API (key in Parameter Store)
+Stripe ──► /stripe/webhook ──► Lambda: webhook.mjs (signature checked) ──► DynamoDB
+```
 
-- **Plan dinners:** open the planner in Claude: https://claude.ai/artifact/NskSvZW3NKymBdp5mYXbVm
-- **This GitHub Pages copy** shows the page and an example week, and links to the Claude version for planning.
+- The Claude API key and Stripe keys sit in AWS Parameter Store and are only read by Lambda. Nothing secret is in this repo or the page.
+- Planning runs in the background, and the page checks back every few seconds. That gets around API Gateway's 30-second limit.
+- Each person gets a fair-use cap of plans per week (10 by default). Failed plans don't count against it.
 
 ## Files
 
-- `index.html`: the whole app, one self-contained page.
+- `index.html`: the whole page
+- `config.js`: public settings the page needs (API address, sign-in client)
+- `backend/template.yaml`: all the AWS resources (AWS SAM)
+- `backend/src/`: the Lambda functions
+- `backend/test/`: unit tests (`cd backend && npm test`)
+- `docs/SETUP.md`: step-by-step deploy guide
