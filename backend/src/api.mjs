@@ -6,7 +6,7 @@ import { json, readBody, parseJson, caller } from "./lib/http.mjs";
 import { getItem, putItem, deleteItem, deleteMany, queryAll, setFields, startTrial, reserveUsage, secret, userKey } from "./lib/aws.mjs";
 import { cleanPrefs, slotsFor, verifyToken } from "./lib/remind.mjs";
 import { shoppingListBody, createShoppingList } from "./lib/instacart.mjs";
-import { entitlement, weekKey, describe } from "./lib/entitle.mjs";
+import { entitlement, weekKey, describe, trialMarkerKey } from "./lib/entitle.mjs";
 import { cleanInput } from "./lib/plan.mjs";
 import { stripe, cancelAllSubscriptions } from "./lib/stripe.mjs";
 
@@ -17,18 +17,30 @@ const LIMIT = Number(process.env.WEEKLY_LIMIT || 10);
 const APP_URL = process.env.APP_URL;
 const nowSec = () => Math.floor(Date.now() / 1000);
 
-async function status(sub, now) {
-  const [billing, usage] = await Promise.all([
+const TRIAL_MARKER_DAYS = 365;
+const trialKey = async (email) => trialMarkerKey(email, await secret("unsubscribe-secret"));
+
+async function status(sub, now, email) {
+  let [billing, usage] = await Promise.all([
     getItem(userKey(sub), "BILLING"),
     getItem(userKey(sub), "USAGE#" + weekKey(now)),
   ]);
+  // A new account whose email already had a trial (on an account since deleted) carries on from
+  // that trial's start, so deleting and signing up again doesn't restart the free days.
+  if (!billing?.trialStartedAt && email) {
+    const prior = await getItem(await trialKey(email), "EMAIL");
+    if (prior?.trialStartedAt) {
+      await startTrial(sub, prior.trialStartedAt);
+      billing = { ...billing, trialStartedAt: prior.trialStartedAt };
+    }
+  }
   return { billing, used: usage?.count || 0 };
 }
 
 const routes = {
   async "GET /me"({ sub, email }) {
     const now = Date.now();
-    const { billing, used } = await status(sub, now);
+    const { billing, used } = await status(sub, now, email);
     return json(200, { email, ...describe(billing, now, TRIAL_DAYS, used, LIMIT) });
   },
 
@@ -46,10 +58,10 @@ const routes = {
     return json(200, { at });
   },
 
-  async "POST /plan"({ sub }, event) {
+  async "POST /plan"({ sub, email }, event) {
     const input = cleanInput(parseJson(readBody(event, 60_000)));
     const now = Date.now();
-    const { billing } = await status(sub, now);
+    const { billing } = await status(sub, now, email);
     const ent = entitlement(billing, now, TRIAL_DAYS);
     if (!ent.ok) return json(402, { error: "subscribe", message: "Your free trial has ended." });
 
@@ -151,11 +163,17 @@ const routes = {
    * can try again; the sign-in goes last, so a retry can still authenticate if a step in between fails.
    * Stripe's own records (the customer and past invoices) stay with Stripe for tax and refunds.
    */
-  async "DELETE /account"({ sub }) {
+  async "DELETE /account"({ sub, email }) {
     const key = userKey(sub);
     const [billing, remind] = await Promise.all([getItem(key, "BILLING"), getItem(key, "REMIND")]);
     // Every subscription, not just the one we know of, so a stray duplicate can't keep charging.
     if (billing?.customerId) await cancelAllSubscriptions(await secret("stripe-secret"), billing.customerId);
+    // Remember that this email used its trial (a keyed hash of it, no other data), so a new account
+    // with the same email can't start a fresh one. Someone who subscribed without a trial start counts as used.
+    const used = billing?.trialStartedAt || (billing?.customerId ? 1 : 0);
+    if (used && email) {
+      await putItem({ pk: await trialKey(email), sk: "EMAIL", trialStartedAt: used, ttl: nowSec() + TRIAL_MARKER_DAYS * 86400 });
+    }
     // Stripe still sends events for the canceled subscription; this marker tells the webhook to ignore them.
     await putItem({ pk: "DELETED#" + sub, sk: "USER", deletedAt: Date.now(), ttl: nowSec() + 90 * 86400 });
     const items = await queryAll(key);

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { cleanInput, buildPrompt, cleanRecipes, OUTPUT_SCHEMA } from "../src/lib/plan.mjs";
-import { entitlement, weekKey, describe } from "../src/lib/entitle.mjs";
+import { entitlement, weekKey, describe, normalizeEmail, trialMarkerKey } from "../src/lib/entitle.mjs";
 import { formEncode, verifySignature, subscriptionFields, cancelAllSubscriptions, STRIPE_VERSION } from "../src/lib/stripe.mjs";
 import { localParts, offsetMinutes, slotsFor, utcSlots, due, cleanPrefs, signToken, verifyToken } from "../src/lib/remind.mjs";
 import { shoppingListBody } from "../src/lib/instacart.mjs";
@@ -226,4 +226,20 @@ test("cancelAllSubscriptions pins the API version and cancels only subscriptions
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test("normalizeEmail treats aliases of one mailbox as the same email", () => {
+  assert.equal(normalizeEmail("  Jane.Doe+dinners@Gmail.com "), "janedoe@gmail.com");
+  assert.equal(normalizeEmail("jane.doe@googlemail.com"), "janedoe@gmail.com");
+  assert.equal(normalizeEmail("jane.doe+x@example.ca"), "jane.doe@example.ca"); // dots matter outside Gmail
+  assert.equal(normalizeEmail(""), "");
+});
+
+test("trialMarkerKey is a keyed hash: same mailbox matches, the email itself never appears", () => {
+  const a = trialMarkerKey("Jane.Doe+1@gmail.com", "s1");
+  assert.equal(a, trialMarkerKey("janedoe@gmail.com", "s1"));
+  assert.notEqual(a, trialMarkerKey("janedoe@gmail.com", "s2"));
+  assert.notEqual(a, trialMarkerKey("other@gmail.com", "s1"));
+  assert.match(a, /^TRIAL#[A-Za-z0-9_-]{43}$/);
+  assert.ok(!a.includes("jane"));
 });

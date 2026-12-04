@@ -34,7 +34,7 @@ aws ssm put-parameter --region ca-central-1 --type SecureString \
   --name /weeknight-dinners/unsubscribe-secret --value "$(openssl rand -base64 32)"
 ```
 
-The webhook secret gets its real value in step 5. The unsubscribe secret signs the "turn off reminders" link in emails; never change it once emails have gone out, or older links stop working.
+The webhook secret gets its real value in step 5. The unsubscribe secret signs the "turn off reminders" link in emails. It also keys the scrambled email code that stops a deleted account's free trial restarting. Never change it once you have users, or older links stop working and returning emails get a fresh trial.
 
 ## 3b. Reminder emails (Amazon SES)
 
@@ -116,7 +116,7 @@ In the repo, go to **Settings → Pages → Build and deployment**, choose **Dep
 3. Tap **Yes, remind me** on the reminder card. In Settings, set the daily email for the next hour and check that it arrives (the sender runs a couple of minutes past each hour). Its "Turn off reminder emails" link opens a page with a button; nothing changes until you press it.
 4. Tap **Subscribe** and pay with Stripe's test card `4242 4242 4242 4242` (any future date, any CVC). You'll come back to the page as "Subscribed".
 5. Tap **Manage billing** and cancel. The banner should show the end date.
-6. With a second test account that has subscribed, open **Settings → Delete my account → Delete everything**. Check that the subscription shows as cancelled in Stripe, the user is gone from the Cognito user pool, and the table has no `USER#<sub>` items left (only a `DELETED#<sub>` marker, which expires after 90 days).
+6. With a second test account that has subscribed, open **Settings → Delete my account → Delete everything**. Check that the subscription shows as cancelled in Stripe, the user is gone from the Cognito user pool, and the table has no `USER#<sub>` items left (only a `DELETED#<sub>` marker, which expires after 90 days, and a `TRIAL#...` marker, which expires after a year). Then sign up again with the same email, or a Gmail alias of it like `you+test@gmail.com`: the page should show the original trial carrying on (or ended), not a fresh 14 days.
 
 To test the end of the free trial without waiting, open the DynamoDB table in the AWS console, find your `BILLING` item, and set `trialStartedAt` to a time 15 days ago, in milliseconds.
 
