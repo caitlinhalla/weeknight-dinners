@@ -6,7 +6,7 @@ export const json = (statusCode, body) => ({
 
 export function readBody(event, maxBytes = 300_000) {
   const raw = event.isBase64Encoded ? Buffer.from(event.body || "", "base64").toString("utf8") : event.body || "";
-  if (raw.length > maxBytes) throw Object.assign(new Error("too large"), { status: 413 });
+  if (Buffer.byteLength(raw, "utf8") > maxBytes) throw Object.assign(new Error("too large"), { status: 413 });
   return raw;
 }
 

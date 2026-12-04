@@ -31,7 +31,10 @@ Owner: Caitlin (GitHub `caitlinhalla`). It grew out of her own weekly meal plann
 - **14-day trial**: a weekly-rhythm app needs two planning cycles to show its value. Starts at the first plan, not at sign-up.
 - **Fair-use cap**: `WeeklyLimit` plans or swaps per person per ISO week (default 10); failed plans are released.
 - **Retention**: the biggest churn reason for subscription apps is not using them enough, so: three-question first run straight into a plan, opt-in weekly "plan your week" and nightly "tonight's dinner" emails, recipe box that grows over time. Avoid discount-led and streak/badge features.
-- **Reminders are opt-in only** with one-click unsubscribe (CASL). Never email without consent.
+- **Plans run at effort `medium`** with `fallbacks: "default"`: thinking is billed and slows plans, but must-avoid checks deserve more than `low`. The Claude call times out at 240 s, the worker at 600 s, and the worker has no async retries (a retry would bill Claude twice).
+- **Reminders are opt-in only** with one-click unsubscribe (CASL). Never email without consent. The unsubscribe GET only shows a confirm button and the POST does the work, because mail scanners open links.
+- **Sync**: the first sync on a device lets the account's saved copy win (pantry items and recipe box merged in), so taps made before signing in can't overwrite the account. After that the newer copy wins.
+- **Checkout** sends people who already have a subscription to the billing portal, never into a second subscription.
 - **Instacart**: Developer Platform "shopping list" link from the to-buy items. Canadian store coverage is unconfirmed.
 - **Amazon**: no public cart API, so "Find on Amazon" search links (optional Associates tag).
 - **Inspiration creators** (Mary's Whole Life, Nom Nom Paleo, ...): cook in their spirit but never reproduce or name their recipes.

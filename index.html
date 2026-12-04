@@ -209,7 +209,7 @@ select.field{appearance:none;background-image:linear-gradient(45deg,transparent 
     <p class="kicker">Family dinners, planned</p>
     <h1>This week's dinners, from what's <em>already</em> in your kitchen.</h1>
     <p class="lede">Tell us what you have and who you're feeding. You'll get simple recipes with prep-ahead notes, and plain plates for picky eaters set aside before the spice goes in.</p>
-    <div class="row"><button class="btn filled" data-act="start">Start your free two weeks</button><a class="btn text" href="#week">See an example</a></div>
+    <div class="row"><button class="btn filled" data-act="start" id="startBtn">Start your free two weeks</button><a class="btn text" href="#week">See an example</a></div>
   </div>
   <div class="tonight" id="tonight"></div>
 </div></section>
@@ -273,7 +273,7 @@ select.field{appearance:none;background-image:linear-gradient(45deg,transparent 
 {
 const C=window.APP||{};
 const READY=!!(C.apiUrl&&C.authDomain&&C.clientId);
-const KEY='fourdinners.v1',AUTH_KEY='wd.auth',PENDING='wd.pending',NUDGE='wd.nudges';
+const KEY='fourdinners.v1',AUTH_KEY='wd.auth',PENDING='wd.pending',NUDGE='wd.nudges',SYNCED='wd.synced';
 const AVOID=['Gluten','Dairy','Eggs','Peanuts','Tree nuts','Shellfish','Fish','Soy','Sesame','Pork','Red meat'];
 const LEAN=['No preference','Paleo-leaning','Vegetarian','Pescatarian','Low-carb','Mediterranean','Kosher','Halal'];
 const EQUIP=['Instant Pot','Air fryer','Slow cooker','Cast iron','Dutch oven','Sheet pan','Grill','Rice cooker'];
@@ -317,16 +317,17 @@ async function signIn(){if(!READY){toast('Sign-in isn\'t connected yet.');return
  const ch=b64url(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
  location.href='https://'+C.authDomain+'/oauth2/authorize?'+new URLSearchParams({response_type:'code',client_id:C.clientId,redirect_uri:C.redirectUri,scope:'openid email profile',code_challenge_method:'S256',code_challenge:ch,state:st})}
 async function tokens(params){const r=await fetch('https://'+C.authDomain+'/oauth2/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:C.clientId,...params})});
- if(!r.ok)throw new Error('token');const j=await r.json();
+ if(!r.ok)throw Object.assign(new Error('token'),{status:r.status});const j=await r.json();
  auth={id:j.id_token,refresh:j.refresh_token||auth?.refresh,exp:Date.now()+(j.expires_in-60)*1000};try{localStorage.setItem(AUTH_KEY,JSON.stringify(auth))}catch(e){}}
 async function finishSignIn(){const u=new URL(location.href),code=u.searchParams.get('code'),st=u.searchParams.get('state');if(!code)return;
  let p=null;try{p=JSON.parse(sessionStorage.getItem('wd.pkce')||'null');sessionStorage.removeItem('wd.pkce')}catch(e){}
  history.replaceState(null,'',u.pathname+u.hash);if(p&&p.st===st)await tokens({grant_type:'authorization_code',code,redirect_uri:C.redirectUri,code_verifier:p.v}).catch(()=>{})}
-function forget(){auth=null;me=null;rem=null;try{localStorage.removeItem(AUTH_KEY)}catch(e){}}
+function forget(){auth=null;me=null;rem=null;try{localStorage.removeItem(AUTH_KEY);localStorage.removeItem(SYNCED)}catch(e){}}
 function signOut(){forget();location.href='https://'+C.authDomain+'/logout?'+new URLSearchParams({client_id:C.clientId,logout_uri:C.redirectUri})}
 async function idToken(){if(!auth)return null;if(Date.now()<auth.exp)return auth.id;
- try{await tokens({grant_type:'refresh_token',refresh_token:auth.refresh});return auth.id}catch(e){forget();renderAll();return null}}
-async function api(method,path,body){const t=await idToken();if(!t)throw{status:401};
+ try{await tokens({grant_type:'refresh_token',refresh_token:auth.refresh});return auth.id}
+ catch(e){if(e.status===400||e.status===401){forget();renderAll()}return null}} // offline: stay signed in
+async function api(method,path,body){const t=await idToken();if(!t)throw auth?{message:'Can\'t reach the server. Check your connection.'}:{status:401};
  const r=await fetch(C.apiUrl+path,{method,headers:{authorization:'Bearer '+t,...(body?{'content-type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
  const j=await r.json().catch(()=>({}));if(r.status===401){forget();renderAll()}if(!r.ok)throw{status:r.status,...j};return j}
 async function loadMe(){try{me=await api('GET','/me')}catch(e){me=null}renderAccount()}
@@ -336,9 +337,18 @@ async function loadRem(){try{rem=await api('GET','/reminders')}catch(e){rem=null
 let t=null;
 function save(){S.at=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(auth){clearTimeout(t);t=setTimeout(push,1500)}}
 async function push(){try{await api('PUT','/state',{state:S})}catch(e){}}
-async function pull(){try{const r=await api('GET','/state');const x=r.state;
- if(x&&x.week&&(x.at||0)>(S.at||0)){S=x;fix();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}renderAll()}
- else if(!S.week?.example||S.pantryItems.length)push()}catch(e){}}
+/* First sync on this device: the account's saved copy wins (so a few taps before signing in can't
+   overwrite weeks of data), with this device's pantry items and recipe box added in. After that,
+   the newer copy wins. */
+async function pull(){try{const r=await api('GET','/state');const x=r.state;let first=true;try{first=localStorage.getItem(SYNCED)!=='1'}catch(e){}
+ if(x&&x.week&&first){const mine=S;S=x;fix();
+  for(const p of mine.pantryItems||[])if(!S.pantryItems.some(y=>y.toLowerCase()===p.toLowerCase()))S.pantryItems.push(p);
+  for(const b of mine.box||[])if(!S.box.some(y=>y.title===b.title))S.box.push(b);S.box=S.box.slice(0,60);
+  if(S.week.example&&mine.week&&!mine.week.example)S.week=mine.week;
+  S.onboarded=S.onboarded||mine.onboarded;save();renderAll()}
+ else if(x&&x.week&&(x.at||0)>(S.at||0)){S=x;fix();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}renderAll()}
+ else if(!S.week?.example||S.pantryItems.length)push();
+ try{localStorage.setItem(SYNCED,'1')}catch(e){}}catch(e){}}
 
 /* ---------- plate picture ---------- */
 function plate(title,i){const x=hash(title),[a,b]=TONES[(i??x)%TONES.length],rot=x%360,G='#7d8f63',g2='#a7b98a';
@@ -399,7 +409,7 @@ function renderNudges(){
  const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
  $('installNudge').innerHTML=!standalone&&!seen.install&&(installEvt||ios)&&!S.week.example?'<div class="nudge" style="background:var(--sand)"><div><h3>Keep it on your home screen</h3><p>'+(installEvt?'Add Weeknight Dinners as an app, so tonight\'s dinner is one tap away.':'In Safari, tap Share, then Add to Home Screen, so tonight\'s dinner is one tap away.')+'</p></div><div class="row">'+(installEvt?'<button class="btn filled" data-act="install">Add to home screen</button>':'')+'<button class="btn text" data-act="installNo">Not now</button></div></div>':''}
-function renderAll(){renderHero();renderWeek();renderShop();renderPantry();renderPrefs();renderBox();renderAccount();renderNudges()}
+function renderAll(){$('startBtn').textContent='Start your free '+(TRIAL===14?'two weeks':TRIAL===7?'week':TRIAL+' days');renderHero();renderWeek();renderShop();renderPantry();renderPrefs();renderBox();renderAccount();renderNudges()}
 
 /* ---------- sheets: onboarding and settings ---------- */
 let step=0,mode=null;

@@ -1,4 +1,4 @@
-// Pure rules for who may plan: free week, subscription, weekly fair-use cap.
+// Pure rules for who may plan: free trial, subscription, weekly fair-use cap.
 
 const DAY = 864e5;
 const ACTIVE = new Set(["active", "trialing", "past_due"]);

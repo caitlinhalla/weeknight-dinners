@@ -10,7 +10,7 @@ import { cleanInput } from "./lib/plan.mjs";
 import { stripe } from "./lib/stripe.mjs";
 
 const lambda = new LambdaClient({});
-const TRIAL_DAYS = Number(process.env.TRIAL_DAYS || 7);
+const TRIAL_DAYS = Number(process.env.TRIAL_DAYS || 14);
 const LIMIT = Number(process.env.WEEKLY_LIMIT || 10);
 const APP_URL = process.env.APP_URL;
 const nowSec = () => Math.floor(Date.now() / 1000);
@@ -49,7 +49,7 @@ const routes = {
     const now = Date.now();
     const { billing } = await status(sub, now);
     const ent = entitlement(billing, now, TRIAL_DAYS);
-    if (!ent.ok) return json(402, { error: "subscribe", message: "Your free week is over." });
+    if (!ent.ok) return json(402, { error: "subscribe", message: "Your free trial has ended." });
 
     const week = weekKey(now);
     try {
@@ -115,6 +115,11 @@ const routes = {
 
   async "POST /billing/checkout"({ sub, email }) {
     const billing = await getItem(userKey(sub), "BILLING");
+    // Already subscribed (a second tap, another device): open billing instead of starting a second subscription.
+    if (billing?.customerId && entitlement(billing, Date.now(), TRIAL_DAYS).kind === "subscribed") {
+      const portal = await stripe(await secret("stripe-secret"), "billing_portal/sessions", { customer: billing.customerId, return_url: APP_URL });
+      return json(200, { url: portal.url });
+    }
     const session = await stripe(await secret("stripe-secret"), "checkout/sessions", {
       mode: "subscription",
       line_items: [{ price: process.env.STRIPE_PRICE_ID, quantity: 1 }],
@@ -141,19 +146,31 @@ const routes = {
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-/** The link at the bottom of reminder emails (and mail apps' one-click unsubscribe). No sign-in needed. */
+const page = (statusCode, inner) => ({
+  statusCode,
+  headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+  body: `<!doctype html><meta name=viewport content="width=device-width"><title>Reminders</title><body style="font-family:Georgia,serif;background:#f7f4ef;color:#1d1b18;padding:48px 24px;max-width:520px;margin:auto"><h1 style="font-weight:400">Reminders</h1>${inner}<p><a href="${esc(APP_URL)}" style="color:#1d1b18">Back to Weeknight Dinners</a></p>`,
+});
+const para = (msg) => `<p style="font-family:Helvetica,Arial,sans-serif;font-size:16px">${msg}</p>`;
+
+/**
+ * The link at the bottom of reminder emails. No sign-in needed.
+ * GET only shows a confirm button: email security scanners open links in mail, and a GET that
+ * unsubscribed would turn reminders off without the person asking. The button (and mail apps'
+ * one-click unsubscribe, RFC 8058) POST to the same URL, which is what actually turns them off.
+ */
 async function unsubscribe(event) {
   const q = event.queryStringParameters || {};
   const ok = !!(q.u && q.t) && verifyToken(q.u, q.t, await secret("unsubscribe-secret"));
-  if (ok && (await getItem(userKey(q.u), "REMIND"))) {
+  if (!ok) return page(400, para("That link didn't work. You can turn reminders off in the app."));
+  if (event.requestContext?.http?.method !== "POST") {
+    return page(200, para("Turn off all Weeknight Dinners reminder emails?") +
+      `<form method="post"><button style="font:16px Helvetica,Arial,sans-serif;background:#1d1b18;color:#fff;border:0;border-radius:999px;padding:14px 24px;cursor:pointer">Turn off reminders</button></form>`);
+  }
+  if (await getItem(userKey(q.u), "REMIND")) {
     await setFields(userKey(q.u), "REMIND", { weekly: false, nightly: false, unsubscribedAt: Date.now() });
   }
-  const msg = ok ? "You won't get any more reminder emails. You can turn them back on in the app." : "That link didn't work. You can turn reminders off in the app.";
-  return {
-    statusCode: ok ? 200 : 400,
-    headers: { "content-type": "text/html; charset=utf-8" },
-    body: `<!doctype html><meta name=viewport content="width=device-width"><body style="font-family:Georgia,serif;background:#f7f4ef;color:#1d1b18;padding:48px 24px;max-width:520px;margin:auto"><h1 style="font-weight:400">Reminders</h1><p style="font-family:Helvetica,Arial,sans-serif;font-size:16px">${msg}</p><p><a href="${esc(APP_URL)}" style="color:#1d1b18">Back to Weeknight Dinners</a></p>`,
-  };
+  return page(200, para("You won't get any more reminder emails. You can turn them back on in the app."));
 }
 
 export async function handler(event) {

@@ -55,8 +55,11 @@ Globals:
         INSTACART_BASE_URL: !Ref InstacartBaseUrl
 
 Resources:
+  # Retain: deleting or replacing the stack must never erase people's accounts and data.
   Table:
     Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
@@ -70,6 +73,8 @@ Resources:
 
   UserPool:
     Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       UserPoolName: weeknight-dinners
       UsernameAttributes: [email]
@@ -129,9 +134,15 @@ Resources:
               issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}
               audience: [!Ref UserPoolClient]
 
+  ApiLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 30
+
   ApiFunction:
     Type: AWS::Serverless::Function
     Properties:
+      LoggingConfig: { LogGroup: !Ref ApiLogs }
       Handler: api.handler
       Environment:
         Variables:
@@ -160,11 +171,21 @@ Resources:
         Unsubscribe: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /unsubscribe, Auth: { Authorizer: NONE } } }
         UnsubscribeOneClick: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST, Path: /unsubscribe, Auth: { Authorizer: NONE } } }
 
+  WorkerLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 30
+
   WorkerFunction:
     Type: AWS::Serverless::Function
     Properties:
+      LoggingConfig: { LogGroup: !Ref WorkerLogs }
       Handler: worker.handler
-      Timeout: 300
+      # The Claude call gives up at 240 s (one retry allowed), so this leaves room to record the error.
+      Timeout: 600
+      # No automatic re-runs: a re-run would call Claude (and bill) again for the same plan.
+      EventInvokeConfig:
+        MaximumRetryAttempts: 0
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }
         - SSMParameterReadPolicy: { ParameterName: weeknight-dinners/* }
@@ -175,9 +196,15 @@ Resources:
               Condition:
                 StringEquals: { kms:ViaService: !Sub "ssm.${AWS::Region}.amazonaws.com" }
 
+  ReminderLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 30
+
   ReminderFunction:
     Type: AWS::Serverless::Function
     Properties:
+      LoggingConfig: { LogGroup: !Ref ReminderLogs }
       Handler: reminders.handler
       Timeout: 300
       Environment:
@@ -202,9 +229,15 @@ Resources:
           Properties:
             ScheduleExpression: cron(2 * * * ? *)
 
+  WebhookLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 30
+
   WebhookFunction:
     Type: AWS::Serverless::Function
     Properties:
+      LoggingConfig: { LogGroup: !Ref WebhookLogs }
       Handler: webhook.handler
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }

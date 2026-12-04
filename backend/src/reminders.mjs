@@ -52,9 +52,9 @@ async function nightly(sub, prefs, unsubUrl, now) {
   const billing = await getItem(userKey(sub), "BILLING");
   if (!entitlement(billing, now, TRIAL_DAYS).ok) return false;
   const st = await getItem(userKey(sub), "STATE");
-  const recipes = st ? JSON.parse(st.json)?.week?.recipes || [] : [];
-  const left = recipes.filter((r) => !r.made);
-  if (!left.length || JSON.parse(st.json)?.week?.example) return false;
+  const wk = st ? JSON.parse(st.json)?.week : null;
+  const left = (wk?.recipes || []).filter((r) => !r.made);
+  if (!left.length || wk.example) return false;
   const [tonight, next] = left;
   const prep = next?.prepAhead?.[0];
   const html = layout(`Tonight: ${esc(tonight.title)}`,

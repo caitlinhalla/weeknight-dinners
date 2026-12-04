@@ -6,6 +6,7 @@ import { askClaude } from "./lib/claude.mjs";
 const MESSAGES = {
   refused: "Claude couldn't plan with those details. Try changing them.",
   too_long: "That plan came out too long. Try fewer dinners.",
+  timeout: "That plan took too long. Try again, or plan fewer dinners.",
 };
 
 export async function handler({ sub, jobId, week, input }) {

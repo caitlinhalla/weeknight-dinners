@@ -51,7 +51,7 @@ export async function setFields(pk, sk, fields, { condition, names = {}, values 
   }));
 }
 
-/** Start the free week once; a second call leaves the first start time alone. */
+/** Start the free trial once; a second call leaves the first start time alone. */
 export async function startTrial(sub, now) {
   await setFields(userKey(sub), "BILLING", { trialStartedAt: now }, {
     condition: "attribute_not_exists(#t)", names: { "#t": "trialStartedAt" },

@@ -6,6 +6,8 @@ import { entitlement, weekKey, describe } from "../src/lib/entitle.mjs";
 import { formEncode, verifySignature, subscriptionFields } from "../src/lib/stripe.mjs";
 import { localParts, offsetMinutes, slotsFor, utcSlots, due, cleanPrefs, signToken, verifyToken } from "../src/lib/remind.mjs";
 import { shoppingListBody } from "../src/lib/instacart.mjs";
+import { readBody } from "../src/lib/http.mjs";
+import { askClaude } from "../src/lib/claude.mjs";
 
 const DAY = 864e5;
 
@@ -65,19 +67,19 @@ test("cleanRecipes drops bad entries and caps to the count", () => {
   assert.deepEqual(cleanRecipes(null, 4), []);
 });
 
-test("free week starts at first plan, lasts 7 days, then needs a subscription", () => {
+test("free trial starts at first plan, lasts 14 days, then needs a subscription", () => {
   const now = Date.UTC(2026, 11, 4);
-  assert.deepEqual(entitlement(null, now, 7).startsNow, true);
-  assert.equal(entitlement({ trialStartedAt: now - 3 * DAY }, now, 7).ok, true);
-  const exp = entitlement({ trialStartedAt: now - 8 * DAY }, now, 7);
+  assert.deepEqual(entitlement(null, now, 14).startsNow, true);
+  assert.equal(entitlement({ trialStartedAt: now - 13 * DAY }, now, 14).ok, true);
+  const exp = entitlement({ trialStartedAt: now - 15 * DAY }, now, 14);
   assert.equal(exp.ok, false);
   assert.equal(exp.kind, "expired");
-  assert.equal(entitlement({ trialStartedAt: now - 30 * DAY, subStatus: "active" }, now, 7).kind, "subscribed");
-  assert.equal(entitlement({ trialStartedAt: now - 30 * DAY, subStatus: "canceled" }, now, 7).ok, false);
+  assert.equal(entitlement({ trialStartedAt: now - 30 * DAY, subStatus: "active" }, now, 14).kind, "subscribed");
+  assert.equal(entitlement({ trialStartedAt: now - 30 * DAY, subStatus: "canceled" }, now, 14).ok, false);
 });
 
 test("describe reports usage and plan", () => {
-  const d = describe({ subStatus: "active", customerId: "cus_1" }, Date.now(), 7, 3, 10);
+  const d = describe({ subStatus: "active", customerId: "cus_1" }, Date.now(), 14, 3, 10);
   assert.equal(d.plan, "subscribed");
   assert.equal(d.hasCustomer, true);
   assert.equal(d.used, 3);
@@ -175,4 +177,33 @@ test("Instacart shopping list body", () => {
   assert.equal(b.line_items[2].line_item_measurements, undefined);
   assert.equal(b.landing_page_configuration.partner_linkback_url, "https://example.com/");
   assert.equal(b.link_type, "shopping_list");
+});
+
+test("readBody limits by bytes, not characters", () => {
+  assert.equal(readBody({ body: "abc" }, 3), "abc");
+  assert.throws(() => readBody({ body: "ééé" }, 4), { status: 413 }); // 3 characters, 6 bytes
+});
+
+test("askClaude sends effort, refusal fallback and schema; maps a timeout", async () => {
+  const realFetch = globalThis.fetch;
+  try {
+    let sent;
+    globalThis.fetch = async (url, init) => {
+      sent = { headers: init.headers, body: JSON.parse(init.body), signal: init.signal };
+      return new Response(JSON.stringify({ stop_reason: "end_turn", content: [{ type: "thinking", thinking: "" }, { type: "text", text: '{"recipes":[]}' }], usage: {} }));
+    };
+    const r = await askClaude("k", "plan", { model: "claude-sonnet-5-5" });
+    assert.deepEqual(r.data, { recipes: [] });
+    assert.equal(sent.body.output_config.effort, "medium");
+    assert.equal(sent.body.output_config.format.type, "json_schema");
+    assert.equal(sent.body.fallbacks, "default");
+    assert.equal(sent.body.max_tokens, 16000);
+    assert.equal(sent.headers["anthropic-beta"], "server-side-fallback-2026-07-01");
+    assert.ok(sent.signal);
+
+    globalThis.fetch = async () => { throw Object.assign(new Error("slow"), { name: "TimeoutError" }); };
+    await assert.rejects(askClaude("k", "plan"), { code: "timeout" });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

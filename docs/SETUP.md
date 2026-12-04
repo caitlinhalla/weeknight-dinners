@@ -109,9 +109,9 @@ In the repo, go to **Settings → Pages → Build and deployment**, choose **Dep
 
 ## 8. Try it
 
-1. Open the site, tap **Start free week**, and create an account. Cognito emails a code.
-2. Add a few pantry items and plan 2 dinners. Your free week starts now.
-3. Tap **Yes, remind me** on the reminder card. In Settings, set the daily email for the next hour and check that it arrives (the sender runs a couple of minutes past each hour).
+1. Open the site, tap **Start your free two weeks**, and create an account. Cognito emails a code.
+2. Add a few pantry items and plan 2 dinners. Your 14-day free trial starts now.
+3. Tap **Yes, remind me** on the reminder card. In Settings, set the daily email for the next hour and check that it arrives (the sender runs a couple of minutes past each hour). Its "Turn off reminder emails" link opens a page with a button; nothing changes until you press it.
 4. Tap **Subscribe** and pay with Stripe's test card `4242 4242 4242 4242` (any future date, any CVC). You'll come back to the page as "Subscribed".
 5. Tap **Manage billing** and cancel. The banner should show the end date.
 
