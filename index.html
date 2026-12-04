@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Plan weeknight dinners from what you already have, with plain plates for picky eaters.">
+<title>Weeknight Dinners</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday, warm and practical
+   IDEA a fridge menu board: four dinner cards pinned for the week, tonight's on top
+   PICTURE the week's four cards as large food-coloured tiles with a made/not-made meter
+   COLOUR white ground, basil green bands, tomato accent, butter yellow highlight
+   TYPE Young Serif display + Figtree text
+   LAYOUT laptop: green band with title left, tonight card right; four tiles below. phone: title, tonight, tiles stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1a14);--ink:light-dark(#17211b,#eef3ee);--soft:light-dark(#5a665e,#a9b6ad);--line:light-dark(#dfe5df,#2a3a30);--panel:light-dark(#f4f7f2,#16241b);--green:light-dark(#145c39,#0d3d26);--green2:light-dark(#1e7a4c,#3fae74);--tomato:light-dark(#d93a22,#ff6a4f);--butter:#f6c445;--on:#ffffff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip;margin:0}
+h1,h2,h3{font-family:"Young Serif",Georgia,serif;font-weight:400;letter-spacing:-.02em;line-height:1.08;margin:0}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--green);color:var(--on);margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + clamp(28px,4vw,56px))}
+.topgrid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:end}
+h1{font-size:clamp(40px,6vw,64px)}
+.lede{font-size:18px;max-width:34em;margin:14px 0 0;color:color-mix(in srgb,var(--on) 85%,transparent)}
+.tonight{background:var(--bg);color:var(--ink);border-radius:18px;padding:22px;box-shadow:0 0 0 6px color-mix(in srgb,var(--butter) 70%,transparent)}
+.tonight .k{font-weight:600;color:var(--tomato);font-size:15px}
+.tonight h2{font-size:clamp(26px,3vw,34px);margin:6px 0 8px}
+.meta{color:var(--soft);font-size:15px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button{font:600 15px Figtree,system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--green2)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--butter);outline-offset:2px}
+button.go{background:var(--tomato);border-color:var(--tomato);color:#fff}
+button.green{background:var(--green2);border-color:var(--green2);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+.sechead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px;margin-bottom:18px}
+h2.big{font-size:clamp(30px,4vw,42px)}
+.meter{display:flex;gap:6px;align-items:center;font-weight:600}
+.meter i{width:28px;height:10px;border-radius:5px;background:var(--line)}.meter i.on{background:var(--green2)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15em),1fr));gap:16px}
+.card{position:relative;border-radius:18px;padding:18px 18px 16px;background:var(--panel);border:1.5px solid var(--line);text-align:left;display:flex;flex-direction:column;gap:8px;cursor:pointer;min-height:220px;font:inherit;color:inherit}
+.card:hover{border-color:var(--green2)}
+.card .plate{height:74px;border-radius:12px;margin:-4px -4px 4px}
+.card h3{font-size:22px}
+.card .kid{font-size:14px;color:var(--soft)}
+.card.made{opacity:.62}.card.made h3{text-decoration:line-through;text-decoration-thickness:2px}
+.tag{position:absolute;top:12px;right:12px;background:var(--bg);border-radius:999px;padding:2px 10px;font-size:13px;font-weight:600}
+.card.sel{outline:3px solid var(--tomato);outline-offset:2px}
+.detail{margin-top:22px;border:1.5px solid var(--line);border-radius:18px;padding:clamp(18px,3vw,32px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:clamp(18px,3vw,40px)}
+.detail h3{font-size:clamp(26px,3vw,36px)}
+.detail h4{margin:18px 0 6px;font-size:16px}
+.kidbox{background:color-mix(in srgb,var(--butter) 28%,var(--bg));border-radius:12px;padding:12px 14px;margin-top:12px}
+ul.ing{list-style:none;padding:0;margin:0}
+ul.ing li{display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--line)}
+ul.ing input{width:20px;height:20px;margin-top:2px;accent-color:var(--green2);flex:none}
+ul.ing .buy{margin-left:auto;font-size:13px;font-weight:600;color:var(--tomato);white-space:nowrap}
+ol.steps{padding-left:1.3em;margin:0}ol.steps li{margin-bottom:10px}
+.plan{background:var(--panel)}
+.plangrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,4vw,48px)}
+label{font-weight:600;display:block;margin:16px 0 6px}
+.hint{font-weight:400;color:var(--soft);font-size:14px}
+textarea,input[type=text],input[type=number],select{width:100%;font:16px Figtree,system-ui,sans-serif;padding:10px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+textarea{min-height:170px;resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{min-height:38px;padding:0 14px;font-weight:500}
+.chips button[aria-pressed=true]{background:var(--green2);border-color:var(--green2);color:#fff}
+.addrow{display:flex;gap:8px}.addrow input{flex:1}
+.pantry{margin-top:12px}.pantry button{min-height:36px;padding:0 12px;background:var(--panel)}.pantry button::after{content:"×";margin-left:8px;color:var(--soft);font-weight:700}
+button.small{min-height:36px;padding:0 12px;font-size:14px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:0 14px}
+.status{margin-top:14px;font-size:15px;min-height:1.5em}
+.status.err{color:var(--tomato);font-weight:600}
+.shop{columns:2 14em;gap:28px;padding:0;margin:0;list-style:none}
+.shop li{break-inside:avoid;padding:6px 0;border-bottom:1px solid var(--line)}
+.shop small{color:var(--soft)}
+.box{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17em),1fr));gap:12px}
+.boxi{border:1.5px solid var(--line);border-radius:14px;padding:14px;display:flex;justify-content:space-between;gap:10px;align-items:center}
+.foot{color:var(--soft);font-size:14px}
+.note{background:color-mix(in srgb,var(--butter) 30%,var(--bg));border-radius:10px;padding:8px 12px;font-size:14px;display:inline-block;margin-bottom:14px}
+@media(max-width:820px){.topgrid,.plangrid,.detail{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:no-preference){.card{transition:transform .15s,border-color .15s}.card:hover{transform:translateY(-2px)}}
+</style>
+<style>body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>
+</head>
+<body>
+
+<header class="band top"><div class="wrap topgrid">
+  <div>
+    <h1>Weeknight Dinners</h1>
+    <p class="lede">Say how many dinners you need, what you already have, and how your family eats. Each recipe comes with prep-ahead notes, and plain plates for picky eaters if you want them.</p>
+  </div>
+  <div class="tonight" id="tonight"></div>
+</div></header>
+
+<main>
+<section class="band"><div class="wrap">
+  <div class="sechead"><h2 class="big">This week</h2><div class="meter" id="meter"></div></div>
+  <div id="exnote"></div>
+  <div class="cards" id="cards"></div>
+  <div id="detail"></div>
+</div></section>
+
+<section class="band plan" id="plan"><div class="wrap">
+  <div class="sechead"><h2 class="big">Plan a new week</h2></div>
+  <div class="plangrid">
+    <div>
+      <label for="pantryIn">What you already have <span class="hint">Add one at a time, or paste a list with commas</span></label>
+      <form class="addrow" id="pantryForm"><input type="text" id="pantryIn" placeholder="2 lb chicken thighs" autocomplete="off"><button type="submit">Add</button></form>
+      <div class="chips pantry" id="pantryList"></div>
+      <div class="row" style="margin-top:10px;justify-content:space-between"><span class="meta" id="pantryCount"></span><button type="button" class="small" id="pantryClear">Clear list</button></div>
+      <div class="two">
+        <div><label for="dinners">How many dinners</label><select id="dinners"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option></select></div>
+        <div><label for="extra">Anything this week? <span class="hint">Optional</span></label><input type="text" id="extra" placeholder="Busy Wednesday, one soup"></div>
+      </div>
+      <div class="row" style="margin-top:18px"><button class="go" id="gen">Plan my dinners</button><button id="stop" hidden>Stop</button></div>
+      <div class="status" id="status"></div>
+    </div>
+    <div>
+      <h3 style="font-size:24px">Your family</h3>
+      <div class="two">
+        <div><label for="adults">Adults</label><input type="number" id="adults" min="0" max="10"></div>
+        <div><label for="kids">Kids' ages <span class="hint">e.g. 5, 3</span></label><input type="text" id="kids"></div>
+      </div>
+      <label>Must avoid <span class="hint">Allergies and strict no's</span></label>
+      <div class="chips" id="avoid"></div>
+      <label for="avoidOther">Also avoid</label>
+      <input type="text" id="avoidOther" placeholder="Mushrooms, cilantro, anything very spicy">
+      <label>How you like to eat</label>
+      <div class="chips" id="lean"></div>
+      <label>Kitchen gear</label>
+      <div class="chips" id="equip"></div>
+      <label>Serving options <span class="hint">For picky eaters or anyone who likes things plain</span></label>
+      <div class="chips" id="serve"></div>
+      <label for="handsOn">Hands-on time, max</label><select id="handsOn" style="max-width:14em"><option value="20">20 min</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">60 min</option></select>
+      <label for="loves">Recipes and styles you love <span class="hint">Optional</span></label>
+      <input type="text" id="loves" placeholder="Sheet pans, bowls, Mary's Whole Life, Mexican, soups">
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="shopsec"><div class="wrap">
+  <div class="sechead"><h2 class="big">To buy</h2><span class="meta">From this week's dinners still to make</span></div>
+  <ul class="shop" id="shop"></ul>
+</div></section>
+
+<section class="band plan"><div class="wrap">
+  <div class="sechead"><h2 class="big">Recipe box</h2><span class="meta">Dinners you've made. Add one back to this week any time.</span></div>
+  <div class="box" id="box"></div>
+  <p class="foot" id="savenote" style="margin-top:22px"></p>
+</div></section>
+</main>
+
+<script>
+{
+const KEY='fourdinners.v1';
+const AVOID=['Gluten','Dairy','Eggs','Peanuts','Tree nuts','Shellfish','Fish','Soy','Sesame','Pork','Red meat'];
+const LEAN=['No preference','Vegetarian','Pescatarian','Paleo-leaning','Low-carb','Mediterranean','Kosher','Halal'];
+const EQUIP=['Instant Pot','Air fryer','Slow cooker','Cast iron','Dutch oven','Sheet pan','Grill','Rice cooker'];
+const SERVE=['Plain kids\' plates set aside','Sauce on the side','Build-your-own (bowls, tacos)','Keep it all mild','Toddler-safe cuts'];
+const CLAUDE_URL='https://claude.ai/artifact/NskSvZW3NKymBdp5mYXbVm';
+const HUES=['#e8a33d','#d95b3a','#4e9a5b','#7a5ab8','#3a7fc2','#c9476e'];
+const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const rid=()=>Math.random().toString(36).slice(2,10);
+
+const EXAMPLE={example:true,recipes:[
+ {title:'Pineapple chicken rice bowls',totalMin:35,handsOnMin:25,kidsPlate:'Plain chicken, broccoli, pineapple and rice, plated before the glaze.',prepAhead:['Mix the glaze and adults\' sauce in the morning.','Cook rice up to a day ahead.'],ingredients:[{item:'1½ lb ground chicken'},{item:'1 can pineapple chunks'},{item:'3 cups frozen broccoli'},{item:'1½ cups rice',need:true},{item:'¼ cup coconut aminos'},{item:'1 tsp fresh ginger, 1 garlic clove (adults\' sauce)'}],steps:['Cook 1½ cups rice. Drain the pineapple, saving ½ cup juice.','Whisk ¼ cup coconut aminos, the ½ cup juice and 2 tsp cornstarch.','Brown 1½ lb ground chicken with ½ tsp salt, 7–8 min.','Kids\' plates: scoop out plain chicken with broccoli, pineapple and rice.','Add pineapple and the glaze; simmer 2–3 min. Adults top with the ginger-garlic sauce.']},
+ {title:'Lamb kofta with cucumber salad',totalMin:30,handsOnMin:20,kidsPlate:'Plain meatballs, cucumber and rice.',prepAhead:['Roll the meatballs the night before.'],ingredients:[{item:'1 lb ground lamb'},{item:'½ lb ground beef'},{item:'1 egg'},{item:'¼ cup parsley'},{item:'1 cucumber'},{item:'1 cup cherry tomatoes'}],steps:['Mix lamb, beef, egg, grated ½ onion, parsley, 1 tsp cumin, 1 tsp paprika, 1 tsp salt. Roll 20 balls.','Air fry at 400°F for 12–14 min, to 160°F inside.','Dice cucumber; set some plain aside for the kids. Toss the rest with tomatoes and olive oil.','Kids\' plates: plain meatballs, cucumber, rice. Adults add a parsley-garlic drizzle.']},
+ {title:'Creamy tomato basil chicken',totalMin:30,handsOnMin:25,kidsPlate:'Plain seared chicken and rice before it goes into the sauce.',prepAhead:['Cube the chicken at lunch.'],ingredients:[{item:'1½ lb chicken breast'},{item:'1 jar tomato basil soup'},{item:'½ cup shredded cheese'},{item:'1 cup cherry tomatoes'}],steps:['Sear 1½ lb cubed chicken with ½ tsp salt, 6–8 min.','Kids\' plates: set plain chicken aside with rice.','Soften ½ onion, add 2 garlic cloves and the tomatoes, then the soup; simmer 5 min.','Return the chicken and stir in ½ cup cheese.']},
+ {title:'Beef & black bean quesadillas',totalMin:30,handsOnMin:30,kidsPlate:'Cheese-and-plain-beef quesadillas, made before the spices go in.',prepAhead:['Cook the fillings a day ahead.'],ingredients:[{item:'1 lb ground beef'},{item:'1 can black beans'},{item:'8 tortillas'},{item:'2 cups shredded cheese'},{item:'1 avocado',need:true}],steps:['Brown 1 lb ground beef with ¼ tsp salt; drain.','Kids\' filling: scoop out ⅓ of the plain beef.','Add onion, pepper, beans, 1 tsp chili powder, 1 tsp cumin to the rest; cook 2 min.','Fill tortillas with cheese and filling; cook 2–3 min a side in the cast iron.']}
+]};
+EXAMPLE.recipes.forEach(r=>{r.id=rid();r.made=false;r.checked=[];r.serves='2 adults + 2 kids'});
+
+const DEFP={adults:2,kids:'',avoid:[],avoidOther:'',lean:['No preference'],equip:['Sheet pan'],handsOn:'30',serve:['Plain kids\' plates set aside'],dinners:4,loves:''};
+let S={profile:{...DEFP},week:EXAMPLE,box:[],pantryItems:[],at:0};
+function fix(){S.profile={...DEFP,...S.profile};if(!Array.isArray(S.profile.serve))S.profile.serve=[];
+ if(!Array.isArray(S.pantryItems))S.pantryItems=String(S.pantry||'').split(/[,\n]/).map(x=>x.trim()).filter(Boolean);
+ S.box=S.box||[]}
+try{const l=JSON.parse(localStorage.getItem(KEY)||'null');if(l&&l.week)S=l}catch(e){}
+fix();
+let open=null,db=null,uid=null,dbOK=false,sample=null;
+
+/* ---------- storage ---------- */
+let t=null,saving=false,again=false;
+function save(){S.at=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}clearTimeout(t);t=setTimeout(flush,700)}
+async function flush(){if(!dbOK)return;if(saving){again=true;return}saving=true;
+ try{await db.doc('data/users/'+uid+'/state').set({json:JSON.stringify(S),at:S.at})}catch(e){dbOK=false;saveNote()}
+ saving=false;if(again){again=false;flush()}}
+function saveNote(){$('savenote').textContent=dbOK?'Saved to your Claude account, so it follows you to your other devices.':'Saved in this browser only. Open it in the Claude app or claude.ai while signed in to keep it across devices.'}
+
+/* ---------- render ---------- */
+const week=()=>S.week?.recipes||[];
+function tonightRec(){return week().find(r=>!r.made)}
+function renderTop(){const r=tonightRec(),el=$('tonight');
+ if(!week().length){el.innerHTML='<div class="k">Tonight</div><h2>No dinners planned yet</h2><p class="meta">Add what\'s in your kitchen below and plan your week.</p><div class="row"><a href="#plan"><button class="go">Plan a week</button></a></div>';return}
+ if(!r){el.innerHTML='<div class="k">Tonight</div><h2>All made this week</h2><p class="meta">Nice week. Plan the next four whenever you\'re ready.</p><div class="row"><a href="#plan"><button class="go">Plan next week</button></a></div>';return}
+ el.innerHTML='<div class="k">What we\'re making tonight</div><h2>'+h(r.title)+'</h2><p class="meta">'+h(r.totalMin)+' min total · '+h(r.handsOnMin)+' min hands-on</p><p style="margin:0 0 14px">'+h(srv(r))+'</p><div class="row"><button class="green" data-open="'+h(r.id)+'">Open recipe</button><button data-made="'+h(r.id)+'">We made it</button></div>'}
+function renderWeek(){const w=week(),n=w.filter(r=>r.made).length;
+ $('meter').innerHTML=w.map(r=>'<i class="'+(r.made?'on':'')+'"></i>').join('')+'<span style="margin-left:6px">'+n+' of '+w.length+' made</span>';
+ $('exnote').innerHTML=S.week?.example?'<div class="note">Example week. Set up your family below and plan your own.</div>':'';
+ $('cards').innerHTML=w.map((r,i)=>'<button class="card'+(r.made?' made':'')+(open===r.id?' sel':'')+'" data-open="'+h(r.id)+'"><div class="plate" style="background:linear-gradient(135deg,'+HUES[i%6]+','+HUES[(i+2)%6]+')"></div>'+(r.made?'<span class="tag">Made</span>':'')+'<h3>'+h(r.title)+'</h3><span class="meta">'+h(r.totalMin)+' min · '+h(r.handsOnMin)+' hands-on</span>'+(srv(r)?'<span class="kid">Serving: '+h(srv(r))+'</span>':'')+'</button>').join('')||'<p class="meta">Nothing planned yet.</p>';
+ renderDetail()}
+function renderDetail(){const r=week().find(x=>x.id===open),el=$('detail');if(!r){el.innerHTML='';return}
+ el.innerHTML='<div class="detail"><div><h3>'+h(r.title)+'</h3><p class="meta">'+h(r.totalMin)+' min total · '+h(r.handsOnMin)+' min hands-on'+(r.serves?' · Serves '+h(r.serves):'')+'</p>'+(r.check?'<p class="note">'+h(r.check)+'</p>':'')+
+ (srv(r)?'<div class="kidbox"><strong>Serving:</strong> '+h(srv(r))+'</div>':'')+
+ '<h4>Ingredients</h4><ul class="ing">'+(r.ingredients||[]).map((g,i)=>'<li><input type="checkbox" id="g'+i+'" data-chk="'+i+'"'+((r.checked||[]).includes(i)?' checked':'')+'><label for="g'+i+'" style="margin:0;font-weight:400">'+h(g.item)+'</label>'+(g.need?'<span class="buy">To buy</span>':'')+'</li>').join('')+'</ul>'+
+ '<div class="row" style="margin-top:18px"><button class="'+(r.made?'':'green')+'" data-made="'+h(r.id)+'">'+(r.made?'Not made yet':'We made it')+'</button><button data-swap="'+h(r.id)+'" id="swapbtn">Swap this one</button></div><div class="status" id="swapstatus"></div></div>'+
+ '<div>'+((r.prepAhead||[]).length?'<h4 style="margin-top:0">Prep ahead</h4><ul>'+r.prepAhead.map(p=>'<li>'+h(p)+'</li>').join('')+'</ul>':'')+
+ '<h4>Steps</h4><ol class="steps">'+(r.steps||[]).map(s=>'<li>'+h(s)+'</li>').join('')+'</ol></div></div>'}
+function renderShop(){const items=[];week().filter(r=>!r.made).forEach(r=>(r.ingredients||[]).forEach(g=>{if(g.need)items.push([g.item,r.title])}));
+ $('shopsec').hidden=!items.length;$('shop').innerHTML=items.map(([a,b])=>'<li>'+h(a)+' <small>for '+h(b)+'</small></li>').join('')}
+function renderBox(){$('box').innerHTML=S.box.length?S.box.map(r=>'<div class="boxi"><div><strong>'+h(r.title)+'</strong><div class="meta">'+h(r.totalMin)+' min</div></div><button data-add="'+h(r.id)+'">Add to week</button></div>').join(''):'<p class="meta">Dinners you mark as made land here.</p>';saveNote()}
+function chips(id,list,key,single){$(id).innerHTML=list.map(v=>'<button type="button" aria-pressed="'+S.profile[key].includes(v)+'" data-chip="'+key+'" data-v="'+h(v)+'" data-single="'+(single?1:'')+'">'+h(v)+'</button>').join('')}
+const srv=r=>r.serving||r.kidsPlate||'';
+function renderPantry(){const a=S.pantryItems;$('pantryList').innerHTML=a.map((x,i)=>'<button type="button" data-rm="'+i+'" aria-label="Remove '+h(x)+'">'+h(x)+'</button>').join('');
+ $('pantryCount').textContent=a.length?a.length+' item'+(a.length>1?'s':''):'Nothing added yet';$('pantryClear').hidden=!a.length}
+function renderProfile(){const p=S.profile;$('adults').value=p.adults;$('kids').value=p.kids;$('avoidOther').value=p.avoidOther;$('handsOn').value=p.handsOn;$('dinners').value=String(p.dinners);$('loves').value=p.loves;
+ chips('avoid',AVOID,'avoid');chips('lean',LEAN,'lean');chips('equip',EQUIP,'equip');chips('serve',SERVE,'serve');renderPantry()}
+function render(){renderTop();renderWeek();renderShop();renderBox()}
+
+/* ---------- actions ---------- */
+function setMade(id){const r=week().find(x=>x.id===id);if(!r)return;r.made=!r.made;
+ if(r.made&&!S.box.some(b=>b.title===r.title)){const c=JSON.parse(JSON.stringify(r));c.id=rid();c.made=false;c.checked=[];S.box.unshift(c);S.box=S.box.slice(0,60)}
+ if(r.made&&open===id)open=null;save();render()}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.rm!==undefined){S.pantryItems.splice(+b.dataset.rm,1);save();renderPantry();return}
+ if(b.dataset.open){open=open===b.dataset.open?null:b.dataset.open;renderWeek();if(open)$('detail').scrollIntoView({behavior:'smooth',block:'nearest'});return}
+ if(b.dataset.made){setMade(b.dataset.made);return}
+ if(b.dataset.chip){const k=b.dataset.chip,v=b.dataset.v,a=S.profile[k];
+   if(k==='lean'){S.profile.lean=v==='No preference'?['No preference']:(a.includes(v)?a.filter(x=>x!==v):[...a.filter(x=>x!=='No preference'),v]);if(!S.profile.lean.length)S.profile.lean=['No preference']}
+   else S.profile[k]=a.includes(v)?a.filter(x=>x!==v):[...a,v];
+   save();renderProfile();return}
+ if(b.dataset.add){const r=S.box.find(x=>x.id===b.dataset.add);if(!r)return;
+   if(!S.week||S.week.example)S.week={recipes:[]};
+   const c=JSON.parse(JSON.stringify(r));c.id=rid();c.made=false;c.checked=[];S.week.recipes.push(c);open=c.id;save();render();$('detail').scrollIntoView({behavior:'smooth',block:'nearest'});return}
+ if(b.dataset.swap){swap(b,b.dataset.swap);return}
+});
+document.addEventListener('change',e=>{const c=e.target.closest('[data-chk]');if(!c)return;const r=week().find(x=>x.id===open);if(!r)return;
+ const i=+c.dataset.chk;r.checked=(r.checked||[]).filter(x=>x!==i);if(c.checked)r.checked.push(i);save()});
+['adults','kids','avoidOther','handsOn','dinners','loves'].forEach(k=>$(k).addEventListener('input',()=>{S.profile[k]=k==='adults'||k==='dinners'?(+$(k).value||0):$(k).value;save()}));
+$('pantryForm').addEventListener('submit',e=>{e.preventDefault();const add=$('pantryIn').value.split(/[,\n]/).map(x=>x.trim()).filter(Boolean);
+ add.forEach(x=>{if(!S.pantryItems.some(y=>y.toLowerCase()===x.toLowerCase()))S.pantryItems.push(x)});$('pantryIn').value='';save();renderPantry();$('pantryIn').focus()});
+let clearArmed=false;
+$('pantryClear').onclick=()=>{if(!clearArmed){clearArmed=true;$('pantryClear').textContent='Tap again to clear';setTimeout(()=>{clearArmed=false;$('pantryClear').textContent='Clear list'},3000);return}
+ clearArmed=false;S.pantryItems=[];$('pantryClear').textContent='Clear list';save();renderPantry()};
+
+/* ---------- Claude ---------- */
+function brief(n,avoidTitles){const p=S.profile,avoid=[...p.avoid,...(p.avoidOther?[p.avoidOther]:[])];
+ const SV={'Plain kids\' plates set aside':'Include a step where plain components (plain protein, plain veg, plain starch) are set aside for the kids BEFORE sauces, onion, or strong spices go in. Keep the shared base mild (salt, a little garlic at most); ginger, chili, lots of garlic and hot sauce go only into an adults-only sauce or a final step.','Sauce on the side':'Keep sauces and dressings separate so each person adds their own.','Build-your-own (bowls, tacos)':'Prefer meals served as separate components people assemble themselves.','Keep it all mild':'Keep every part mild; offer heat only as a condiment.','Toddler-safe cuts':'Note how to cut or soften food for a toddler (no whole grapes, cherry tomatoes or round slices).'};
+ const pick=p.serve.length?'Serving needs: '+p.serve.map(x=>SV[x]||x).join(' ')+' Put the serving guidance in one or two sentences in "serving".':'Everyone eats the same meal; leave "serving" as an empty string unless there is a useful tip.';
+ return 'You plan family weeknight dinners. Plan exactly '+n+' different dinner'+(n>1?'s':'')+' for this family.\n\nFAMILY\n- Adults: '+p.adults+'\n- Kids\' ages: '+(p.kids||'none given')+
+ '\n- MUST AVOID (strict, never include, and check hidden sources such as soy sauce, flour-thickened sauces, stock, breadcrumbs): '+(avoid.join(', ')||'nothing')+
+ '\n- Eating style: '+p.lean.join(', ')+'\n- Kitchen gear to favour: '+(p.equip.join(', ')||'basic stovetop and oven')+'\n- Max hands-on time per dinner: '+p.handsOn+' minutes. The cook is often alone while watching a child, so favour hands-off steps.\n- They love: '+(p.loves||'not given')+
+ '\n\nWHAT THEY ALREADY HAVE\n'+(S.pantryItems.length?S.pantryItems.map(x=>'- '+x).join('\n'):'Not given; use common pantry staples.')+'\n\nTHIS WEEK\n'+($('extra').value||'Nothing special.')+
+ '\n\nRULES\n1. Use what they have first. Mark an ingredient "need": true only if it is not in their kitchen list; keep these few.\n2. '+pick+'\n3. Write every amount inside the steps, so the cook never flips back to the list.\n4. Give prep-ahead notes: what can be chopped, marinated, or made ahead, and how far ahead.\n5. If a packaged item could hide something on the must-avoid list, say which label to check in "check".\n6. Do not repeat these dinners: '+(avoidTitles.join('; ')||'none')+'.\n\n'+
+ 'Reply with only JSON: {"recipes":[{"title":"Short dish name","serves":"2 adults + 2 kids","totalMin":35,"handsOnMin":20,"serving":"How to serve it for this family, or empty string","check":"Label to check, or empty string","prepAhead":["..."],"ingredients":[{"item":"1½ lb chicken breast","need":false}],"steps":["Step with amounts in it"]}]}'}
+const ERR={not_granted:'Planning needs permission to use Claude. Reload and choose Allow to try again.',sampling_disabled:'Claude isn\'t available on this account.',rate_limited:'You\'ve hit a usage limit for now. Try again a little later.',session_expired:'Please sign in to Claude again.',invalid_json:'The plan came back garbled. Try again.',refused:'Claude couldn\'t plan with that input. Try changing the details.',prompt_too_large:'That kitchen list is very long. Trim it and try again.'};
+const msg=e=>ERR[e?.code]||'Something went wrong. Try again in a moment.';
+let ctl=null;
+function clean(list){return (Array.isArray(list)?list:[]).filter(r=>r&&r.title).map(r=>({id:rid(),made:false,checked:[],title:String(r.title),serves:String(r.serves||''),totalMin:+r.totalMin||'',handsOnMin:+r.handsOnMin||'',serving:String(r.serving||''),check:String(r.check||''),prepAhead:(r.prepAhead||[]).map(String),ingredients:(r.ingredients||[]).map(g=>typeof g==='string'?{item:g}:{item:String(g.item||''),need:!!g.need}),steps:(r.steps||[]).map(String)}))}
+$('gen').onclick=async()=>{if(!sample)return;const st=$('status');st.className='status';
+ if(!S.pantryItems.length){st.className='status err';st.textContent='Add a few things you already have first.';$('pantryIn').focus();return}
+ const n=Math.min(7,Math.max(1,+S.profile.dinners||4));
+ ctl=new AbortController();$('gen').disabled=true;$('stop').hidden=false;st.textContent='Planning '+n+' dinner'+(n>1?'s':'')+'. This usually takes under a minute…';
+ const past=[...S.box.slice(0,15),...week()].map(r=>r.title);
+ try{const out=await sample.json(brief(n,past),{signal:ctl.signal,cache:false,onText:({text})=>{st.textContent='Writing recipes… '+Math.min(99,Math.round(text.length/90))+'%'}});
+  const rs=clean(out?.recipes);if(rs.length<1)throw{code:'invalid_json'};
+  S.week={recipes:rs.slice(0,n)};open=null;save();render();st.textContent='Your dinners are ready.';document.querySelector('main').scrollIntoView({behavior:'smooth'})}
+ catch(e){st.className=e.code==='cancelled'?'status':'status err';st.textContent=e.code==='cancelled'?'Stopped.':msg(e)}
+ $('gen').disabled=false;$('stop').hidden=true};
+$('stop').onclick=()=>ctl?.abort();
+let armed=null;
+async function swap(btn,id){const st=$('swapstatus');if(!sample){st.textContent='Open this page in Claude to swap recipes.';return}
+ if(armed!==id){armed=id;btn.textContent='Tap again to swap';return}armed=null;
+ btn.disabled=true;st.className='status';st.textContent='Finding a replacement…';
+ try{const out=await sample.json(brief(1,[...week(),...S.box.slice(0,15)].map(r=>r.title)),{cache:false});const r=clean(out?.recipes)[0];if(!r)throw{code:'invalid_json'};
+  const i=week().findIndex(x=>x.id===id);if(i<0)return;S.week.recipes[i]=r;S.week.example=false;open=r.id;save();render()}
+ catch(e){st.className='status err';st.textContent=msg(e);btn.disabled=false;btn.textContent='Swap this one'}}
+
+/* ---------- boot ---------- */
+renderProfile();render();
+function noClaude(){$('gen').disabled=true;$('status').innerHTML='Planning runs on your own Claude account, so it only works inside Claude. <a href="'+h(CLAUDE_URL)+'">Open the planner in Claude</a>.';saveNote()}
+(async()=>{const c=window.claude;if(!c?.use){noClaude();return}
+ const [s,d,u]=await Promise.all([c.use('sample'),c.use('db'),c.use('user')]);
+ sample=s;if(!sample)noClaude();
+ if(d&&u){uid=await u.id();if(uid){db=d;try{const snap=await db.doc('data/users/'+uid+'/state').get();
+  if(snap.exists){const x=JSON.parse(snap.data().json||'null');if(x&&(x.at||0)>(S.at||0)){S=x;fix();renderProfile();render()}}
+  dbOK=true}catch(e){dbOK=false}}}
+ saveNote()})();
+}
+</script>
+
+</body>
+</html>
