@@ -46,7 +46,6 @@ Must-avoids are strict (watch hidden sources). Use what they have first; mark on
 
 ## Open items
 
-- Create `caitlinhalla/weeknight-dinners` on GitHub and push; turn on Pages (main, root).
 - Deploy the backend and fill in `config.js` (docs/SETUP.md).
 - SES: verify a sending domain and request production access.
 - Instacart: apply for a key; test with a Canadian address.
